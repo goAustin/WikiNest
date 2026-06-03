@@ -68,15 +68,19 @@ separately — models can't read markdown with inline images in one pass.)
 
 ### Query (read-only)
 
-Answering a question must **not modify the wiki**:
+Answering a question must **not modify the wiki**. The query path is now
+**classic BM25 RAG over heading-sections** (`src/search/`, `pnpm kb:index` then
+`pnpm ask`), superseding the agentic grep/read loop for queries:
 
-1. Read `index.md` to orient.
-2. `grep`/read relevant pages; follow wikilinks.
-3. **Iterate** — if the evidence is thin, search again, read more, or follow
-   another link, until it's sufficient.
-4. Answer **grounded in wiki content, with citations** to the specific pages
-   used. An answer with no page references is a signal to keep searching or that
-   the wiki has a gap.
+1. Rebuild the index from `wiki/` with `pnpm kb:index` (parses every page except
+   `index.md` / `log.md` into heading-sections → `.kb/index.json`).
+2. A query BM25-ranks those sections (heading matches get a boost) and inlines
+   the top-k into one prompt.
+3. The model answers **grounded only in the inlined sections, citing
+   `[Source: file#heading]`** verbatim; if nothing supports the question it
+   replies exactly "I cannot confirm from the knowledge base."
+4. Section parsing keys off Markdown headings, so **link liberally and use clear
+   `##` headings** — they become the retrieval and citation units.
 
 Filing a good answer back into the wiki is a **separate, explicit** step
 (`fileAnswer`, Phase 2) — never a side effect of answering.

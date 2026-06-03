@@ -1,4 +1,7 @@
 node_modules
 .env
 
+# Generated BM25 search index (rebuild with `pnpm kb:index`).
+.kb/
+
 # No build step yet (tsx-only). Add `dist` here if/when one is introduced.

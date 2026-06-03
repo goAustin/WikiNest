@@ -4,6 +4,9 @@
   "description": "",
   "scripts": {
     "check:model": "tsx scripts/check-model.ts",
+    "agent": "tsx scripts/agent.ts",
+    "kb:index": "tsx scripts/kb-index.ts",
+    "ask": "tsx scripts/ask.ts",
     "typecheck": "tsc --noEmit"
   },
   "keywords": [],

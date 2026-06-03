@@ -145,10 +145,12 @@ Do **not** build these preemptively. Each is gated on a real, observed trigger
 - [ ] **Lint operation** — *trigger:* the wiki is large enough to drift.
   Health-check for contradictions, stale claims, orphan pages, missing
   cross-references, concepts lacking their own page.
-- [ ] **Search infrastructure** — *trigger:* grep + `index.md` start missing
-  relevant pages, or `index.md` is too large to read in one pass. Add **qmd** or
-  SQLite **FTS5** as one more agent tool before any cloud vector DB; or shard the
-  index.
+- [x] **Search infrastructure** — *pulled forward by user decision* (no longer
+  trigger-gated). The query path is now **classic BM25 RAG over heading-sections**
+  with a persisted `.kb/index.json` (`src/search/`, `pnpm kb:index` / `pnpm ask`),
+  ported from the `markdown_kb` reference. This supersedes the §5 agentic-search
+  query path (see ARCHITECTURE §5/§6.1 notes). A future cloud vector DB / FTS5 / `qmd`
+  swap, or index sharding, remains deferred behind the original trigger.
 - [ ] **Richer answer forms** — *trigger:* concrete demand. Comparison tables,
   charts, Marp slide decks, canvases (§6.3) — a presentation layer over the same
   query result, not a core change.

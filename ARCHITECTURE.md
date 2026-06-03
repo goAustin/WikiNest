@@ -188,6 +188,15 @@ history(path)            → per-page change history (git-backed)
 
 ## 5. Agentic search (how query works)
 
+> **Superseded for the query path (by user decision).** The query path now uses
+> **classic single-shot BM25 RAG over heading-sections** with a persisted
+> `.kb/index.json` index (`src/search/`, built via `pnpm kb:index`, queried via
+> `pnpm ask`), ported from the `markdown_kb` reference. This deliberately reverses
+> the stance below and pulls the §8 "search infrastructure" item forward. The
+> agentic loop + six tools (§3.3) remain for tool-driven / ingest work; they are
+> simply no longer how questions are answered. The section below is retained as
+> the original rationale.
+
 Our hand-rolled loop + grep tools **is** agentic search — no separate retrieval
 infrastructure.
 
@@ -216,15 +225,17 @@ durable wiki content).
 
 ### 6.1 Query flow
 
+> **Current implementation: classic BM25 RAG** (see §5 note). The steps below
+> describe the original agentic design; the live query path instead ranks
+> heading-sections with BM25 and makes a single grounded model call.
+
 1. The user asks a question through the client (`query(question)`).
-2. The agent runs **agentic search** (§5): reads `index.md` to orient, greps /
-   reads relevant pages, follows wikilinks, and iterates until it judges it has
-   enough.
-3. The agent synthesizes an answer **grounded in wiki content, with citations**
-   back to the specific pages used. Citations are required — an answer with no
-   page references is a signal the agent should keep searching or that the wiki
-   has a gap.
-4. The answer is streamed back to the client.
+2. The query path BM25-ranks the heading-sections of the persisted index and
+   inlines the top-k into one prompt (originally: agentic grep/read iteration).
+3. The model synthesizes an answer **grounded in the inlined sections, with
+   `[Source: file#heading]` citations** copied verbatim. With no supporting
+   section it must refuse ("I cannot confirm from the knowledge base").
+4. The answer is returned to the client, alongside a structured `sources` list.
 
 The agent reads from `wiki/` (and, when needed, the underlying `raw/` sources it
 points to); it does **not** modify anything during a query. Query is read-only
