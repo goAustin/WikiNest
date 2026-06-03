@@ -1,0 +1,194 @@
+// Phase 2.1 — the git versioning wrapper (ARCHITECTURE §3.1). `isomorphic-git` as
+// an invisible library over the standalone `workspace/` vault: one commit per
+// operation, and a reset-style `undo` that reverts the last operation. Surfaced to
+// users only as Undo / History — never as git commands. See
+// docs/phase-2-implementation.md §2.1.
+//
+// The vault is its own repo (gitdir = workspace/.git), so its history is fully
+// independent of the dev source repo, and a commit can stage the whole vault. The
+// load-bearing invariant: deletion is ALWAYS scoped to an explicit path set
+// (restorePaths) — never "remove every untracked file" — so a rollback or undo can
+// never nuke an unrelated draft note or the gitignored `.kb/` index.
+
+import fs from "node:fs";
+import { join } from "node:path";
+import git from "isomorphic-git";
+import { ensureWorkspace } from "../workspace.js";
+
+/** A vault git repo: working tree `dir` + its `.git` store. */
+export interface WikiRepo {
+  dir: string;
+  gitdir: string;
+}
+
+export interface CommitMeta {
+  oid: string;
+  subject: string;
+  date: string;
+  touched: string[];
+}
+
+/** Fixed identity for vault commits — the agent acts on the user's behalf. */
+const AUTHOR = { name: "LLM-Wiki", email: "agent@llm-wiki.local" } as const;
+
+/** Derived cache, gitignored inside the vault so it never enters a commit. */
+const IGNORED_PREFIXES = [".kb/"];
+
+function isIgnored(filepath: string): boolean {
+  return IGNORED_PREFIXES.some((p) => filepath === p.replace(/\/$/, "") || filepath.startsWith(p));
+}
+
+function subjectOf(message: string): string {
+  return message.split("\n", 1)[0];
+}
+
+async function exists(path: string): Promise<boolean> {
+  try {
+    await fs.promises.stat(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Ensure the vault exists (bootstrapped from `seed/`) and is a git repo. On first
+ * init: write the vault `.gitignore`, then make a `baseline` commit of the seed so
+ * the first real operation always has a parent to undo back to. Idempotent.
+ */
+export async function ensureRepo(dir: string): Promise<WikiRepo> {
+  await ensureWorkspace(dir);
+  const repo: WikiRepo = { dir, gitdir: join(dir, ".git") };
+
+  if (!(await exists(repo.gitdir))) {
+    await git.init({ fs, dir, gitdir: repo.gitdir, defaultBranch: "main" });
+    await fs.promises.writeFile(
+      join(dir, ".gitignore"),
+      "# Derived BM25 index — rebuilt with `pnpm kb:index`, never committed.\n.kb/\n",
+      "utf8",
+    );
+    await commitOperation(repo, "baseline: seed workspace");
+  }
+  return repo;
+}
+
+/**
+ * Stage every change in the vault and make ONE commit. Returns `{ oid, touched }`,
+ * or `null` when nothing changed (the empty-diff guard — also how a declined
+ * answer-filing stays a no-op). `.kb/` is excluded.
+ */
+export async function commitOperation(
+  repo: WikiRepo,
+  message: string,
+): Promise<{ oid: string; touched: string[] } | null> {
+  const { dir, gitdir } = repo;
+  const matrix = await git.statusMatrix({ fs, dir, gitdir });
+
+  const touched: string[] = [];
+  for (const [filepath, head, workdir, stage] of matrix) {
+    if (isIgnored(filepath)) continue;
+    if (head === 1 && workdir === 1 && stage === 1) continue; // unmodified
+    if (workdir === 0) await git.remove({ fs, dir, gitdir, filepath });
+    else await git.add({ fs, dir, gitdir, filepath });
+    touched.push(filepath);
+  }
+  if (touched.length === 0) return null;
+
+  const oid = await git.commit({ fs, dir, gitdir, message, author: AUTHOR });
+  return { oid, touched: touched.sort() };
+}
+
+/** The set of files (blobs) that differ between commits `a` and `b`. */
+async function diffPaths(repo: WikiRepo, a: string, b: string): Promise<string[]> {
+  const { dir, gitdir } = repo;
+  const changed = await git.walk({
+    fs,
+    dir,
+    gitdir,
+    trees: [git.TREE({ ref: a }), git.TREE({ ref: b })],
+    map: async (filepath, entries) => {
+      if (filepath === ".") return undefined;
+      const [A, B] = entries;
+      const aType = A ? await A.type() : undefined;
+      const bType = B ? await B.type() : undefined;
+      if (aType === "tree" || bType === "tree") return undefined; // descend, don't record dirs
+      const aOid = A ? await A.oid() : undefined;
+      const bOid = B ? await B.oid() : undefined;
+      return aOid === bOid ? undefined : filepath;
+    },
+  });
+  return (changed as string[]).sort();
+}
+
+/**
+ * Revert ONLY `paths` to their state at `ref` (default HEAD). Present in ref's tree
+ * → checkout that version; absent (created after ref) → delete from working tree and
+ * index. Never enumerates or removes unrelated untracked files — deletion is scoped
+ * to `paths`. Used by failed-op rollback (paths = the op's writes) and by undo
+ * (paths = the C-vs-P tree-diff).
+ */
+export async function restorePaths(
+  repo: WikiRepo,
+  paths: string[],
+  ref = "HEAD",
+): Promise<void> {
+  if (paths.length === 0) return;
+  const { dir, gitdir } = repo;
+  const present = new Set(await git.listFiles({ fs, dir, gitdir, ref }));
+
+  for (const filepath of paths) {
+    if (present.has(filepath)) {
+      await git.checkout({ fs, dir, gitdir, ref, filepaths: [filepath], force: true });
+    } else {
+      await fs.promises.rm(join(dir, filepath), { force: true });
+      await git.remove({ fs, dir, gitdir, filepath });
+    }
+  }
+}
+
+/**
+ * Reset-style undo: drop the tip commit and restore the working tree to its parent.
+ * History stays linear (no inverse commit). Returns the removed commit's metadata,
+ * or `null` if HEAD has no parent (only the baseline exists — nothing to undo).
+ */
+export async function undoLast(
+  repo: WikiRepo,
+): Promise<{ oid: string; subject: string; touched: string[] } | null> {
+  const { dir, gitdir } = repo;
+  const recent = await git.log({ fs, dir, gitdir, depth: 2 });
+  if (recent.length < 2) return null;
+
+  const [head, parent] = recent;
+  const touched = await diffPaths(repo, head.oid, parent.oid);
+  await restorePaths(repo, touched, parent.oid);
+
+  const branch = await git.currentBranch({ fs, dir, gitdir, fullname: true });
+  await git.writeRef({ fs, gitdir, ref: branch ?? "refs/heads/main", value: parent.oid, force: true });
+
+  return { oid: head.oid, subject: subjectOf(head.commit.message), touched };
+}
+
+/**
+ * The operation log for the History panel. Whole-vault by default; with `page`,
+ * only commits whose tree-diff touches that path. Newest first.
+ */
+export async function history(repo: WikiRepo, page?: string): Promise<CommitMeta[]> {
+  const { dir, gitdir } = repo;
+  const entries = await git.log({ fs, dir, gitdir });
+
+  const out: CommitMeta[] = [];
+  for (const entry of entries) {
+    const parentOid = entry.commit.parent[0];
+    const touched = parentOid
+      ? await diffPaths(repo, entry.oid, parentOid)
+      : (await git.listFiles({ fs, dir, gitdir, ref: entry.oid })).filter((p) => !isIgnored(p)).sort();
+    if (page && !touched.includes(page)) continue;
+    out.push({
+      oid: entry.oid,
+      subject: subjectOf(entry.commit.message),
+      date: new Date(entry.commit.author.timestamp * 1000).toISOString(),
+      touched,
+    });
+  }
+  return out;
+}

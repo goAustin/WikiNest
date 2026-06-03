@@ -20,6 +20,7 @@ import { userText, type LoopMessage } from "../src/agent/messages.js";
 import { querySystemPrompt } from "../src/agent/systemPrompt.js";
 import { ToolRegistry } from "../src/agent/tools/registry.js";
 import type { ToolContext } from "../src/agent/tools/types.js";
+import { ensureWorkspace, workspaceRoot } from "../src/workspace.js";
 
 interface Cli {
   question: string | null;
@@ -115,7 +116,7 @@ async function runOnce(
 
 async function main(): Promise<void> {
   const cli = parseArgs(process.argv.slice(2));
-  const root = process.cwd();
+  const root = await ensureWorkspace(workspaceRoot());
   const ctx: ToolContext = {
     root,
     fileState: new FileState(),

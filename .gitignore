@@ -1,6 +1,10 @@
 node_modules
 .env
 
+# The runtime wiki vault: its own git repo, bootstrapped from seed/ on first run.
+# Wiki data is versioned inside workspace/.git (undo/history), not the dev repo.
+workspace/
+
 # Generated BM25 search index (rebuild with `pnpm kb:index`).
 .kb/
 

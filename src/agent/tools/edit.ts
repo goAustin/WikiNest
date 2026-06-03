@@ -5,7 +5,7 @@
 // (agent-loop-skeleton §2). Requires the file to have been read this session.
 
 import { readFile, writeFile } from "node:fs/promises";
-import { resolveInRoot } from "./paths.js";
+import { isImmutableSource, resolveInRoot } from "./paths.js";
 import type { Tool, ToolContext } from "./types.js";
 
 interface EditInput {
@@ -66,10 +66,17 @@ export const editTool: Tool = {
     }
 
     let abs: string;
+    let rel: string;
     try {
-      abs = resolveInRoot(ctx.root, args.path).abs;
+      ({ abs, rel } = resolveInRoot(ctx.root, args.path));
     } catch (err) {
       return { valid: false, message: (err as Error).message };
+    }
+    if (isImmutableSource(rel)) {
+      return {
+        valid: false,
+        message: "raw/ is immutable: sources cannot be modified. Edit the summary page in wiki/ instead.",
+      };
     }
     if (!ctx.fileState.hasRead(abs)) {
       return { valid: false, message: `Read ${args.path} first (task_read) before editing it.` };

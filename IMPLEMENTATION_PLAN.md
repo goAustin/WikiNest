@@ -34,13 +34,13 @@ model adapter → loop + tools → ( query | git → ingest → answer-filing ) 
 
 *Goal: be able to call a model and have a place to put files.*
 
-- [ ] **0.1 Folder layout + schema file.**
+- [x] **0.1 Folder layout + schema file.**
   - Deliverable: `raw/`, `wiki/` (containing empty `index.md` and `log.md`), and
     the schema file (`WIKI_SCHEMA.md`, §3.2) with v0 conventions for page
     types and the ingest / query / lint workflows.
   - Validate: the directory tree exists and the schema file documents the
     conventions the agent will follow.
-- [ ] **0.2 Model provider adapter (single provider).**
+- [x] **0.2 Model provider adapter (single provider).**
   - Deliverable: the thin `complete(messages, tools) -> response` interface
     (§3.4) with **one** concrete implementation (Anthropic). Interface shaped for
     multiple providers; others not yet implemented.
@@ -55,13 +55,13 @@ model adapter → loop + tools → ( query | git → ingest → answer-filing ) 
 *Goal: ask a question, get a grounded answer from markdown files. The whole
 concept, proven, before any UI.* **This is the riskiest part — validate it first.**
 
-- [ ] **1.1 Agent loop + filesystem tools.**
+- [x] **1.1 Agent loop + filesystem tools.**
   - Deliverable: a hand-rolled tool-use loop (§3.3) with the fixed six tools:
     `read_file`, `write_file`, `edit_file`, `list_dir`, `glob`, `grep` (ripgrep).
     No orchestration framework.
   - Validate: the agent can be driven from the terminal and correctly invokes
     each tool against the `wiki/` folder.
-- [ ] **1.2 Query / agentic search.**
+- [x] **1.2 Query / agentic search.**
   - Deliverable: the read-only query path (§5, §6.1) — agent reads `index.md`,
     greps/reads pages, iterates until sufficient, returns a citation-grounded
     answer. This is emergent from loop + tools + system prompt, not new infra.
@@ -79,19 +79,26 @@ here, fix it before proceeding.
 
 *Goal: the wiki populates and compounds — and bad edits can be undone.*
 
-- [ ] **2.1 Git versioning wrapper.**
+> **Implemented — companion: [`docs/phase-2-implementation.md`](./docs/phase-2-implementation.md).**
+> Key decision: wiki data lives in a standalone `workspace/` git repo (bootstrapped
+> from a tracked `seed/`), so per-operation `undo` / `history` are independent of the
+> dev source repo. Operations are agentic (reuse the Phase 1 loop + tools in write
+> mode) and commit once at the operation boundary — atomic-or-nothing. CLIs:
+> `pnpm ingest`, `pnpm file-answer`, `pnpm undo`, `pnpm history`.
+
+- [x] **2.1 Git versioning wrapper.**
   - Deliverable: `isomorphic-git` embedded as an invisible library (§3.1):
     commit-per-operation and an `undo` that reverts the last operation. Built
     **before** the agent makes real multi-file edits.
   - Validate: a simulated multi-file write produces one commit; `undo` restores
     the prior state.
-- [ ] **2.2 Ingest (text / web / markdown only — no Python yet).**
+- [x] **2.2 Ingest (text / web / markdown only — no Python yet).**
   - Deliverable: the ingest operation (§3.5 first stage) — read a source, write a
     summary page, update relevant entity/concept pages, update `index.md` and
     append to `log.md`, all as one git commit.
   - Validate: ingesting a sample article creates/updates the expected pages and
     produces a single reversible commit.
-- [ ] **2.3 Answer-filing.**
+- [x] **2.3 Answer-filing.**
   - Deliverable: `fileAnswer` (§6.2) — write a query answer back as a wiki page,
     wiring wikilinks and updating `index.md` / `log.md`. Reuses the 2.2 write
     path.

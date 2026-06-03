@@ -6,6 +6,7 @@ import "dotenv/config";
 import { join } from "node:path";
 import { KbIndex } from "../src/search/bm25.js";
 import { runQuery } from "../src/search/query.js";
+import { ensureWorkspace, workspaceRoot } from "../src/workspace.js";
 
 async function main(): Promise<void> {
   const question = process.argv.slice(2).join(" ").trim();
@@ -14,7 +15,7 @@ async function main(): Promise<void> {
     process.exit(2);
   }
 
-  const root = process.cwd();
+  const root = await ensureWorkspace(workspaceRoot());
   const indexPath = join(root, ".kb", "index.json");
 
   const index = await KbIndex.load(indexPath);

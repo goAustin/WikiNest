@@ -7,6 +7,10 @@
     "agent": "tsx scripts/agent.ts",
     "kb:index": "tsx scripts/kb-index.ts",
     "ask": "tsx scripts/ask.ts",
+    "ingest": "tsx scripts/ingest.ts",
+    "file-answer": "tsx scripts/file-answer.ts",
+    "undo": "tsx scripts/undo.ts",
+    "history": "tsx scripts/history.ts",
     "typecheck": "tsc --noEmit"
   },
   "keywords": [],
@@ -16,8 +20,11 @@
   "devDependencies": {
     "@anthropic-ai/sdk": "^0.100.1",
     "@types/node": "^25.9.1",
+    "@types/turndown": "^5.0.6",
     "dotenv": "^17.4.2",
+    "isomorphic-git": "^1.38.3",
     "tsx": "^4.22.4",
+    "turndown": "^7.2.4",
     "typescript": "^6.0.3"
   }
 }

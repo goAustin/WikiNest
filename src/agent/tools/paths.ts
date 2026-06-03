@@ -30,3 +30,13 @@ export function resolveInRoot(root: string, input: string): ResolvedPath {
   }
   return { abs, rel };
 }
+
+/**
+ * True if a root-relative path is the immutable sources directory (`raw/`) or inside
+ * it. Ingested sources are read-only — the agent edits the derived summary in
+ * `wiki/`, never the source. Enforced in the write/edit tools regardless of
+ * `writesAllowed` (docs/phase-2-implementation.md §2.2).
+ */
+export function isImmutableSource(rel: string): boolean {
+  return rel.split(/[\\/]/)[0] === "raw";
+}

@@ -1,0 +1,99 @@
+// The shared spine for the two mutating operations (Phase 2.2 / 2.3). It drives the
+// existing agent loop in write mode, then makes the operation atomic at the git
+// boundary: on natural completion → ONE commit (+ index rebuild); on any other
+// terminal → roll the working tree back to HEAD, committing nothing. The wiki only
+// ever moves between consistent, committed states. See docs §2.4 / §2.2.
+
+import { runAgent, type AgentEvent, type TerminalReason } from "../agent/loop.js";
+import type { LoopMessage } from "../agent/messages.js";
+import { ToolRegistry } from "../agent/tools/registry.js";
+import { resolveInRoot } from "../agent/tools/paths.js";
+import type { ToolContext } from "../agent/tools/types.js";
+import { commitOperation, restorePaths, type WikiRepo } from "../git/repo.js";
+import { getProvider } from "../model/index.js";
+import { rebuildIndex } from "../search/reindex.js";
+
+// Generous caps: ARCHITECTURE anticipates 10–15-file ingests, ~25–30 tool calls with
+// read-before-write — well over the loop's default 20 turns, which would otherwise
+// abort a normal ingest into a rollback.
+const OP_MAX_TURNS = 50;
+const OP_MAX_TOKENS = 8192;
+
+export interface OperationResult {
+  /** Whether a commit was made. False on rollback OR on a genuine no-op (empty diff). */
+  committed: boolean;
+  oid?: string;
+  /** Paths in the commit (empty when not committed). */
+  touched: string[];
+  /** How the agent loop stopped — `end_turn` is success; anything else rolled back. */
+  terminal: TerminalReason;
+}
+
+export interface RunOperationArgs {
+  repo: WikiRepo;
+  /** Must have `root = repo.dir`, `writesAllowed: true`, and a fresh FileState. */
+  ctx: ToolContext;
+  systemPrompt: string;
+  seedMessages: LoopMessage[];
+  /** Commit subject/body, given the set of paths the agent wrote. */
+  commitMessage: (written: string[]) => string;
+  onEvent?: (event: AgentEvent) => void;
+  signal: AbortSignal;
+  model?: string;
+}
+
+export async function runOperation(args: RunOperationArgs): Promise<OperationResult> {
+  const { repo, ctx, systemPrompt, seedMessages, commitMessage, onEvent, signal, model } = args;
+
+  const provider = getProvider("anthropic");
+  const registry = new ToolRegistry();
+  const messages: LoopMessage[] = [...seedMessages];
+
+  // Track the paths THIS operation wrote, so a rollback reverts exactly those and
+  // never touches an unrelated file. tool_result carries no input, so map id→path
+  // from the announced tool_call and confirm on a non-error result.
+  const pathById = new Map<string, string>();
+  const written = new Set<string>();
+
+  const gen = runAgent(provider, registry, ctx, systemPrompt, messages, signal, {
+    maxTurns: OP_MAX_TURNS,
+    maxTokens: OP_MAX_TOKENS,
+    ...(model ? { model } : {}),
+  });
+
+  let step = await gen.next();
+  while (!step.done) {
+    const event = step.value;
+    onEvent?.(event);
+
+    if (event.type === "tool_call" && (event.name === "task_write" || event.name === "task_edit")) {
+      const p = (event.input as { path?: unknown })?.path;
+      if (typeof p === "string") pathById.set(event.id, p);
+    } else if (event.type === "tool_result" && !event.isError) {
+      const p = pathById.get(event.id);
+      if (p) {
+        try {
+          written.add(resolveInRoot(ctx.root, p).rel);
+        } catch {
+          /* path escapes were already rejected by the tool; ignore here */
+        }
+      }
+    }
+    step = await gen.next();
+  }
+  const terminal = step.value.reason;
+
+  // Atomic-or-nothing: a non-natural stop reverts the operation's own writes.
+  if (terminal !== "end_turn") {
+    await restorePaths(repo, [...written], "HEAD");
+    return { committed: false, touched: [], terminal };
+  }
+
+  // Natural completion → one commit. An empty diff (model made no real change, e.g. a
+  // filing that added nothing) is a legitimate no-op, not a failure.
+  const commit = await commitOperation(repo, commitMessage([...written].sort()));
+  if (!commit) return { committed: false, touched: [], terminal };
+
+  await rebuildIndex(repo.dir);
+  return { committed: true, oid: commit.oid, touched: commit.touched, terminal };
+}

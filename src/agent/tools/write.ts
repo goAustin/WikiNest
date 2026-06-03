@@ -7,7 +7,7 @@
 
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { resolveInRoot } from "./paths.js";
+import { isImmutableSource, resolveInRoot } from "./paths.js";
 import type { Tool, ToolContext } from "./types.js";
 
 interface WriteInput {
@@ -55,10 +55,18 @@ export const writeTool: Tool = {
     if (!args) return { valid: false, message: "Expected { path: string, content: string }." };
 
     let abs: string;
+    let rel: string;
     try {
-      abs = resolveInRoot(ctx.root, args.path).abs;
+      ({ abs, rel } = resolveInRoot(ctx.root, args.path));
     } catch (err) {
       return { valid: false, message: (err as Error).message };
+    }
+
+    if (isImmutableSource(rel)) {
+      return {
+        valid: false,
+        message: "raw/ is immutable: sources cannot be modified. Write the summary page in wiki/ instead.",
+      };
     }
 
     if ((await fileExists(abs)) && !ctx.fileState.hasRead(abs)) {

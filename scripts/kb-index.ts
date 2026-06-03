@@ -2,21 +2,17 @@
 // it to `.kb/index.json`. Mirrors the reference markdown_kb `POST /index`.
 
 import { join } from "node:path";
-import { KbIndex } from "../src/search/bm25.js";
+import { rebuildIndex } from "../src/search/reindex.js";
+import { ensureWorkspace, workspaceRoot } from "../src/workspace.js";
 
 async function main(): Promise<void> {
-  const root = process.cwd();
-  const wikiDir = join(root, "wiki");
-  const indexPath = join(root, ".kb", "index.json");
-
-  const index = new KbIndex();
-  const { filesIndexed, sectionsIndexed } = await index.build(wikiDir);
-  await index.save(indexPath);
+  const root = await ensureWorkspace(workspaceRoot());
+  const { filesIndexed, sectionsIndexed } = await rebuildIndex(root);
 
   process.stdout.write(
     JSON.stringify({ files_indexed: filesIndexed, sections_indexed: sectionsIndexed }) + "\n",
   );
-  process.stderr.write(`Wrote ${indexPath}\n`);
+  process.stderr.write(`Wrote ${join(root, ".kb", "index.json")}\n`);
 }
 
 main().catch((err) => {
