@@ -1,0 +1,20 @@
+{
+  "name": "llm-wiki",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "check:model": "tsx scripts/check-model.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "devDependencies": {
+    "@anthropic-ai/sdk": "^0.100.1",
+    "@types/node": "^25.9.1",
+    "dotenv": "^17.4.2",
+    "tsx": "^4.22.4",
+    "typescript": "^6.0.3"
+  }
+}
