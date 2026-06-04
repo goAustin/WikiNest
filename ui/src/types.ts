@@ -14,6 +14,7 @@ export type Block =
   | { t: "lead"; c: InlineContent }
   | { t: "h2"; c: string }
   | { t: "p"; c: InlineContent }
+  | { t: "list"; c: InlineContent[] }
   | { t: "flag"; title: string; c: InlinePart[] }
   | { t: "related"; c: { link: string; text: string }[] }
   | { t: "cards"; c: { to: string; title: string; note: string }[] };
@@ -81,10 +82,27 @@ export interface HistEntry {
   files: string;
 }
 
+/** A query exchange in the chat pane, populated live as the answer streams. */
 export interface Conversation {
   q: string;
-  filed: boolean;
   modelName: string;
+  /** Answer rendered as inline parts (re-parsed from the accumulating text). */
+  parts: InlinePart[];
+  /** Raw answer text — what gets passed verbatim to fileAnswer. */
+  answerText: string;
+  sources: { source: string; heading: string; score: number; content: string }[];
+  grounded: boolean;
+  done: boolean;
+  filed: boolean;
+  error?: string;
+}
+
+/** Lightweight page descriptor for the hover-preview card. */
+export interface PreviewEntry {
+  kind: string;
+  title: string;
+  path: string;
+  summary?: string;
 }
 
 export interface ToastState {

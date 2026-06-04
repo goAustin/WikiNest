@@ -1,8 +1,10 @@
-/* Sidebar, inline content renderer, wikilinks, and the reading pane. */
+/* Sidebar, inline content renderer, wikilinks, and the reading pane.
+   Now data-driven off the live API: the sidebar is built from listPages(), and the
+   reading sheet renders blocks produced from a page's real markdown. */
 import React, { useState, useRef, useEffect } from "react";
 import { Ic, type Icon } from "./icons";
-import { WIKI } from "../data/wiki";
-import type { Block as BlockT, Ctx, Entry, InlineContent, Page } from "../types";
+import type { PageSummary } from "../api/client";
+import type { Block as BlockT, Ctx, InlineContent, PreviewEntry } from "../types";
 
 // ---- inline renderer: turns string | array-of-parts into spans ----
 export function Inline({ content, ctx }: { content: InlineContent; ctx: Ctx }) {
@@ -36,19 +38,24 @@ export function WikiLink({ to, children, ctx }: { to: string; children: React.Re
   );
 }
 
+/** Normalize a citation/link ref to a navigable vault path. */
+function refToPath(ref: string): string {
+  const file = ref.split("#")[0];
+  if (file.startsWith("wiki/") || file.startsWith("raw/")) return file;
+  return `wiki/${file}`;
+}
+
 export function Citation({ ref_, ctx }: { ref_: string; ctx: Ctx }) {
-  const path = ref_.split("#")[0];
-  const isSource = path.startsWith("raw/");
-  const num = ctx.citeNum ? ctx.citeNum(path) : "·";
+  const num = ctx.citeNum(ref_);
   return (
-    <span className="cite" title={ref_} onClick={() => ctx.nav(path)}>
-      {isSource ? num : "↳"}
+    <span className="cite" title={ref_} onClick={() => ctx.nav(refToPath(ref_))}>
+      {typeof num === "number" ? num : "↳"}
     </span>
   );
 }
 
 // ---- hover preview card ----
-export function PreviewCard({ data }: { data: { entry: Entry; rect: DOMRect } | null }) {
+export function PreviewCard({ data }: { data: { entry: PreviewEntry; rect: DOMRect } | null }) {
   const [shown, setShown] = useState(false);
   useEffect(() => {
     const t = setTimeout(() => setShown(true), 10);
@@ -60,88 +67,106 @@ export function PreviewCard({ data }: { data: { entry: Entry; rect: DOMRect } | 
   const top = Math.min(rect.bottom + 8, window.innerHeight - 180);
   let left = rect.left;
   if (left + 280 > window.innerWidth - 16) left = window.innerWidth - 296;
-  const kind =
-    entry.kind === "source" ? "Source"
-    : entry.kind === "entity" ? "Entity"
-    : entry.kind === "index" ? "Index"
-    : "Concept";
-  const summary =
-    "summary" in entry ? entry.summary
-    : "body" in entry ? firstText(entry.body)
-    : "";
   return (
     <div className={"preview" + (shown ? " show" : "")} style={{ top, left }}>
-      <div className="pv-kind">{kind}</div>
+      <div className="pv-kind">{kindLabel(entry.kind)}</div>
       <div className="pv-title">{entry.title}</div>
-      <div className="pv-sum">{summary}</div>
+      {entry.summary && <div className="pv-sum">{entry.summary}</div>}
       <div className="pv-path">{entry.path}</div>
     </div>
   );
 }
 
-function firstText(body: BlockT[]): string {
-  const lead = body.find((b) => b.t === "lead");
-  if (!lead) return "";
-  if (typeof lead.c === "string") return lead.c.slice(0, 120) + "…";
-  return (lead.c as Array<unknown>)
-    .filter((p): p is string => typeof p === "string")
-    .join("")
-    .slice(0, 120) + "…";
+function kindLabel(kind: string): string {
+  switch (kind) {
+    case "entity": return "Entity";
+    case "concept": return "Concept";
+    case "summary": return "Summary";
+    case "answer": return "Filed answer";
+    case "source": return "Source";
+    case "index": return "Index";
+    default: return "Page";
+  }
 }
 
-// ---- Sidebar ----
+function kindIcon(kind: string): Icon {
+  switch (kind) {
+    case "entity": return Ic.entity;
+    case "concept": return Ic.concept;
+    case "source": return Ic.file;
+    case "index": return Ic.home;
+    default: return Ic.file;
+  }
+}
+
+// ---- Sidebar (built from the live page catalog) ----
+const GROUPS: { label: string; kinds: string[] }[] = [
+  { label: "Concepts", kinds: ["concept"] },
+  { label: "Entities", kinds: ["entity"] },
+  { label: "Summaries", kinds: ["summary"] },
+  { label: "Filed answers", kinds: ["answer"] },
+];
+
 export function Sidebar({
+  pages,
   current,
   nav,
   onIngest,
   onHistory,
 }: {
+  pages: PageSummary[];
   current: string;
   nav: (path: string) => void;
   onIngest: () => void;
   onHistory: () => void;
 }) {
-  const item = (path: string, label: string, IconC?: Icon, dotColor?: string) => (
-    <button key={path} className={"side-item" + (current === path ? " active" : "")} onClick={() => nav(path)}>
-      {IconC ? IconC({ className: "ic", size: 16 }) : <span className="dot" style={{ background: dotColor }} />}
-      <span>{label}</span>
-    </button>
-  );
+  const [q, setQ] = useState("");
+  const needle = q.trim().toLowerCase();
+  const match = (p: PageSummary) => !needle || p.title.toLowerCase().includes(needle) || p.path.toLowerCase().includes(needle);
+
+  const item = (p: PageSummary) => {
+    const IconC = kindIcon(p.kind);
+    return (
+      <button key={p.path} className={"side-item" + (current === p.path ? " active" : "")} onClick={() => nav(p.path)}>
+        {IconC({ className: "ic", size: 16 })}
+        <span>{p.title}</span>
+      </button>
+    );
+  };
+
+  const index = pages.find((p) => p.kind === "index");
+  const sources = pages.filter((p) => p.group === "raw" && match(p));
+
   return (
     <aside className="sidebar">
       <div className="brand">
         <div className="brand-mark">W</div>
-        <div className="brand-name">LLM-Wiki<small>coffee · personal</small></div>
+        <div className="brand-name">LLM-Wiki<small>personal</small></div>
       </div>
       <div className="side-search">
         <Ic.search />
-        <input placeholder="Search pages & sources…" />
+        <input placeholder="Search pages & sources…" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       <div className="side-scroll">
-        <div className="side-group">
-          {item("wiki/index.md", "Knowledge Base", Ic.home)}
-        </div>
-        <div className="side-group">
-          <div className="side-label">Concepts</div>
-          <div className="side-sub">
-            {item("wiki/concepts/extraction.md", "Coffee Extraction", Ic.concept)}
-            {item("wiki/concepts/roast-levels.md", "Roast Levels", Ic.concept)}
+        {index && match(index) && (
+          <div className="side-group">{item(index)}</div>
+        )}
+        {GROUPS.map((g) => {
+          const rows = pages.filter((p) => g.kinds.includes(p.kind) && match(p));
+          if (!rows.length) return null;
+          return (
+            <div className="side-group" key={g.label}>
+              <div className="side-label">{g.label}</div>
+              <div className="side-sub">{rows.map(item)}</div>
+            </div>
+          );
+        })}
+        {sources.length > 0 && (
+          <div className="side-group">
+            <div className="side-label">Sources <span style={{ color: "var(--ink-faint)", fontWeight: 500 }}>· raw</span></div>
+            <div className="side-sub">{sources.map(item)}</div>
           </div>
-        </div>
-        <div className="side-group">
-          <div className="side-label">Entities</div>
-          <div className="side-sub">
-            {item("wiki/entities/ethiopia.md", "Ethiopia", Ic.entity)}
-            {item("wiki/entities/geisha.md", "Geisha Varietal", Ic.entity)}
-            {item("wiki/entities/james-hoffmann.md", "James Hoffmann", Ic.entity)}
-          </div>
-        </div>
-        <div className="side-group">
-          <div className="side-label">Sources <span style={{ color: "var(--ink-faint)", fontWeight: 500 }}>· raw</span></div>
-          <div className="side-sub">
-            {Object.values(WIKI.sources).map((s) => item(s.path, s.title, Ic.file))}
-          </div>
-        </div>
+        )}
       </div>
       <div className="side-foot">
         <button className="foot-btn primary" onClick={onIngest}><Ic.plus size={15} /> Add source</button>
@@ -157,6 +182,14 @@ export function Block({ b, ctx }: { b: BlockT; ctx: Ctx }) {
     case "lead": return <p className="lead"><Inline content={b.c} ctx={ctx} /></p>;
     case "h2": return <h2>{b.c}</h2>;
     case "p": return <p><Inline content={b.c} ctx={ctx} /></p>;
+    case "list":
+      return (
+        <ul className="md-list">
+          {b.c.map((it, i) => (
+            <li key={i}><Inline content={it} ctx={ctx} /></li>
+          ))}
+        </ul>
+      );
     case "flag":
       return (
         <div className="callout">
@@ -173,13 +206,8 @@ export function Block({ b, ctx }: { b: BlockT; ctx: Ctx }) {
           <div className="related-label">Related pages</div>
           <div className="related-row">
             {b.c.map((r, i) => (
-              <button
-                key={i}
-                className="related-chip"
-                onClick={() => ctx.nav(r.link)}
-                onMouseEnter={(e) => ctx.preview(r.link, e.currentTarget)}
-                onMouseLeave={ctx.previewEnd}
-              >
+              <button key={i} className="related-chip" onClick={() => ctx.nav(r.link)}
+                onMouseEnter={(e) => ctx.preview(r.link, e.currentTarget)} onMouseLeave={ctx.previewEnd}>
                 <Ic.link className="ic" size={14} /> {r.text}
               </button>
             ))}
@@ -190,13 +218,8 @@ export function Block({ b, ctx }: { b: BlockT; ctx: Ctx }) {
       return (
         <div className="idx-cards">
           {b.c.map((c, i) => (
-            <button
-              key={i}
-              className="idx-card"
-              onClick={() => ctx.nav(c.to)}
-              onMouseEnter={(e) => ctx.preview(c.to, e.currentTarget)}
-              onMouseLeave={ctx.previewEnd}
-            >
+            <button key={i} className="idx-card" onClick={() => ctx.nav(c.to)}
+              onMouseEnter={(e) => ctx.preview(c.to, e.currentTarget)} onMouseLeave={ctx.previewEnd}>
               <div className="idx-card-title">{c.title}</div>
               <div className="idx-card-note">{c.note}</div>
             </button>
@@ -210,89 +233,64 @@ export function Block({ b, ctx }: { b: BlockT; ctx: Ctx }) {
 // ---- Reading pane ----
 export function Reader({
   page,
+  blocks,
   ctx,
   scrollRef,
+  loading,
 }: {
-  page: Entry | null;
+  page: { title: string; kind: string; path: string } | null;
+  blocks: BlockT[];
   ctx: Ctx;
   scrollRef: React.RefObject<HTMLDivElement>;
+  loading: boolean;
 }) {
-  if (!page) return null;
-  const isSource = page.kind === "source";
-  const kindClass = page.kind === "entity" ? "entity" : isSource ? "source" : "";
-  const kindLabel =
-    page.kind === "entity" ? "Entity"
-    : page.kind === "concept" ? "Concept"
-    : page.kind === "index" ? "Index"
-    : isSource ? "Source"
-    : "Page";
-
-  // citation numbering local to page
+  // citation numbering local to the page
   const citeOrder: string[] = [];
-  ctx.citeNum = (p) => {
-    if (!citeOrder.includes(p)) citeOrder.push(p);
-    return citeOrder.indexOf(p) + 1;
+  ctx.citeNum = (ref) => {
+    const file = ref.split("#")[0];
+    if (!citeOrder.includes(file)) citeOrder.push(file);
+    return citeOrder.indexOf(file) + 1;
   };
 
-  const meta = "meta" in page ? page.meta : undefined;
+  if (!page) {
+    return (
+      <div className="reader-scroll" ref={scrollRef}>
+        <article className="reader">
+          <p className="lead" style={{ color: "var(--ink-mute)" }}>{loading ? "Loading…" : "Select a page from the sidebar."}</p>
+        </article>
+      </div>
+    );
+  }
+
+  const isSource = page.kind === "source";
+  const kindClass = page.kind === "entity" ? "entity" : isSource ? "source" : "";
 
   return (
     <div className="reader-scroll" ref={scrollRef}>
       <article className="reader" key={page.path}>
         <div className="sheet-meta">
-          <span className={"kind-tag " + kindClass}>{kindLabel}</span>
-          {!isSource && meta && (
-            <>
-              <span>Synthesized from {meta.sources} {meta.sources === 1 ? "source" : "sources"}</span>
-              <span className="meta-sep">·</span>
-              <span>updated {meta.updated}</span>
-            </>
-          )}
+          <span className={"kind-tag " + kindClass}>{kindLabel(page.kind)}</span>
           {isSource && (
             <>
-              <span>{(page as Extract<Entry, { kind: "source" }>).sourceType}</span>
               <span className="meta-sep">·</span>
-              <span>added {(page as Extract<Entry, { kind: "source" }>).added}</span>
+              <span style={{ fontFamily: "var(--mono)", fontSize: 12 }}>{page.path}</span>
             </>
           )}
         </div>
         <h1 className="page-title">{page.title}</h1>
-        {isSource
-          ? <SourceBody page={page as Extract<Entry, { kind: "source" }>} ctx={ctx} />
-          : (page as Page).body.map((b, i) => <Block key={i} b={b} ctx={ctx} />)}
+        {isSource && (
+          <div className="callout" style={{ background: "var(--raised)", borderColor: "var(--line-strong)" }}>
+            <Ic.file className="ic" size={18} style={{ color: "var(--ink-mute)" }} />
+            <div>
+              <div className="callout-title" style={{ color: "var(--ink-soft)" }}>Immutable source</div>
+              <div className="callout-body" style={{ color: "var(--ink-soft)", fontSize: 15.5 }}>
+                The wiki reads this file but never edits it.
+              </div>
+            </div>
+          </div>
+        )}
+        {blocks.map((b, i) => <Block key={i} b={b} ctx={ctx} />)}
       </article>
     </div>
-  );
-}
-
-function SourceBody({ page, ctx }: { page: Extract<Entry, { kind: "source" }>; ctx: Ctx }) {
-  // immutable source: show summary + which wiki pages reference it
-  const refs = Object.values(WIKI.pages).filter((p) => p.meta && p.meta.from && p.meta.from.includes(page.path));
-  return (
-    <>
-      <p className="lead">{page.summary}</p>
-      <div className="callout" style={{ background: "var(--raised)", borderColor: "var(--line-strong)" }}>
-        <Ic.file className="ic" size={18} style={{ color: "var(--ink-mute)" }} />
-        <div>
-          <div className="callout-title" style={{ color: "var(--ink-soft)" }}>Immutable source</div>
-          <div className="callout-body" style={{ color: "var(--ink-soft)", fontSize: 15.5 }}>
-            The wiki reads this file but never edits it.{" "}
-            <span className="pv-path" style={{ fontFamily: "var(--mono)", fontSize: 13 }}>{page.path}</span>
-          </div>
-        </div>
-      </div>
-      {refs.length > 0 && (
-        <div className="related">
-          <div className="related-label">Referenced by</div>
-          <div className="related-row">
-            {refs.map((r) => (
-              <button key={r.path} className="related-chip" onClick={() => ctx.nav(r.path)}>
-                <Ic.link className="ic" size={14} /> {r.title}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-    </>
   );
 }

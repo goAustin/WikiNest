@@ -1,37 +1,12 @@
-/* Ambient ask bar + docked chat pane with grounded, cited answers and file-back. */
-import React, { useState, useEffect, useRef } from "react";
+/* Ambient ask bar + docked chat pane. Wired to the real streaming query API:
+   answers stream token-by-token over SSE, citations resolve to the returned source
+   list, and "File into wiki" persists the answer through the real fileAnswer op. */
+import React, { useState, useRef } from "react";
 import { Ic } from "./icons";
 import { Inline, WikiLink, Citation } from "./Reader";
-import { WIKI } from "../data/wiki";
-import type { Answer, Conversation, Ctx, InlinePart, Model, Provider } from "../types";
-
-// pick a canned answer from the question text
-export function resolveAnswer(q: string): Answer {
-  const t = q.toLowerCase();
-  if (t.includes("cold brew") || (t.includes("caffeine") && !t.includes("temp"))) return WIKI.answers.refuse;
-  return WIKI.answers.temp;
-}
-
-// flatten answer parts into stream tokens (word-chunks for strings, whole objects otherwise)
-function tokenize(parts: InlinePart[]): InlinePart[] {
-  const toks: InlinePart[] = [];
-  parts.forEach((p) => {
-    if (typeof p === "string") {
-      const words = p.split(/(\s+)/);
-      let buf = "";
-      let count = 0;
-      words.forEach((w) => {
-        buf += w;
-        if (w.trim()) count++;
-        if (count >= 3) { toks.push(buf); buf = ""; count = 0; }
-      });
-      if (buf) toks.push(buf);
-    } else {
-      toks.push(p);
-    }
-  });
-  return toks;
-}
+import { providers as PROVIDERS, models as MODELS, suggested as SUGGESTED } from "../data/models";
+import type { PageSummary } from "../api/client";
+import type { Conversation, Ctx, Model, Provider } from "../types";
 
 // ---- ambient ask bar ----
 export function AskBar({ onAsk, hidden }: { onAsk: (q: string) => void; hidden: boolean }) {
@@ -53,44 +28,11 @@ export function AskBar({ onAsk, hidden }: { onAsk: (q: string) => void; hidden: 
   );
 }
 
-// ---- streamed answer body ----
-function StreamedAnswer({ ans, ctx, onDone }: { ans: Answer; ctx: Ctx; onDone?: () => void }) {
-  const toks = useRef(tokenize(ans.answer)).current;
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    setN(0);
-    let i = 0;
-    const tick = () => {
-      i++;
-      setN(i);
-      if (i >= toks.length) { onDone && onDone(); return; }
-      setTimeout(tick, 55 + Math.random() * 55);
-    };
-    const start = setTimeout(tick, 260);
-    return () => clearTimeout(start);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const shown = toks.slice(0, n);
-  const streaming = n < toks.length;
-  return (
-    <span className="a-text">
-      {shown.map((tk, i) =>
-        typeof tk === "string"
-          ? <React.Fragment key={i}>{tk}</React.Fragment>
-          : "strong" in tk ? <strong key={i}>{tk.strong}</strong>
-          : "link" in tk ? <WikiLink key={i} to={tk.link} ctx={ctx}>{tk.text}</WikiLink>
-          : "cite" in tk ? <Citation key={i} ref_={tk.cite} ctx={ctx} />
-          : null
-      )}
-      {streaming && <span className="cursor-blink" />}
-    </span>
-  );
-}
-
 // ---- chat pane ----
 export function ChatPane({
   open,
   conv,
+  pages,
   onAsk,
   onFile,
   nav,
@@ -102,8 +44,9 @@ export function ChatPane({
 }: {
   open: boolean;
   conv: Conversation | null;
+  pages: PageSummary[];
   onAsk: (q: string) => void;
-  onFile: (ans: Answer) => void;
+  onFile: () => void;
   nav: (path: string) => void;
   ctx: Ctx;
   onClose: () => void;
@@ -112,79 +55,91 @@ export function ChatPane({
   onAddEndpoint: (e: { name: string; endpoint: string }) => void;
 }) {
   const [v, setV] = useState("");
-  const [done, setDone] = useState(false);
-  const scrollRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => { setDone(false); }, [conv && conv.q]);
-
   const submit = () => { if (v.trim()) { onAsk(v.trim()); setV(""); } };
-  const ans = conv ? resolveAnswer(conv.q) : null;
 
-  // citation numbering bound to answer's source list
-  if (ans && ans.grounded) {
-    ctx.citeNum = (p) => {
-      const idx = ans.sources.findIndex((s) => s.path === p);
-      return idx >= 0 ? idx + 1 : "•";
+  // Resolve a source id ("file.md#heading") to a display title + navigable path.
+  const titleForSource = (id: string): string => {
+    const file = id.split("#")[0];
+    const path = file.startsWith("wiki/") || file.startsWith("raw/") ? file : `wiki/${file}`;
+    return pages.find((p) => p.path === path)?.title ?? file.replace(/\.md$/, "");
+  };
+  const navSource = (id: string) => {
+    const file = id.split("#")[0];
+    nav(file.startsWith("wiki/") || file.startsWith("raw/") ? file : `wiki/${file}`);
+  };
+
+  // citation numbering bound to this answer's source list
+  if (conv && conv.grounded) {
+    ctx.citeNum = (ref) => {
+      const exact = conv.sources.findIndex((s) => s.source === ref);
+      if (exact >= 0) return exact + 1;
+      const file = ref.split("#")[0];
+      const loose = conv.sources.findIndex((s) => s.source.split("#")[0] === file);
+      return loose >= 0 ? loose + 1 : "•";
     };
   }
+
+  const streaming = conv ? !conv.done : false;
 
   return (
     <section className={"chat" + (open ? " open" : "")}>
       <div className="chat-head">
         <Ic.spark className="spark" size={18} />
         <span className="chat-title">Ask your wiki</span>
-        <ModelPicker
-          activeId={activeModel}
-          onPick={onModelChange}
-          models={WIKI.models}
-          providers={WIKI.providers}
-          onAddEndpoint={onAddEndpoint}
-        />
+        <ModelPicker activeId={activeModel} onPick={onModelChange} models={MODELS} providers={PROVIDERS} onAddEndpoint={onAddEndpoint} />
         <button className="icon-btn" onClick={onClose}><Ic.x size={16} /></button>
       </div>
 
-      <div className="chat-scroll" ref={scrollRef}>
+      <div className="chat-scroll">
         {!conv && (
           <>
             <div className="chat-empty-label">Try asking</div>
             <div className="chat-suggest">
-              {WIKI.suggested.map((s, i) => (
+              {SUGGESTED.map((s, i) => (
                 <button key={i} className="suggest-chip" onClick={() => onAsk(s)}>{s}</button>
               ))}
             </div>
           </>
         )}
 
-        {conv && ans && (
+        {conv && (
           <>
             <div className="q-bubble">{conv.q}</div>
-            {ans.grounded ? (
+            {conv.error ? (
+              <div className="a-block">
+                <div className="a-refuse">
+                  <Ic.alert className="ic" size={18} />
+                  <span className="a-text">{conv.error}</span>
+                </div>
+              </div>
+            ) : conv.grounded || streaming ? (
               <div className="a-block">
                 <div className="a-by">
                   <Ic.spark size={14} /> Grounded in your sources
                   {conv.modelName && <span style={{ color: "var(--ink-faint)", fontWeight: 500 }}> · {conv.modelName}</span>}
                 </div>
-                <StreamedAnswer ans={ans} ctx={ctx} onDone={() => setDone(true)} />
-                {done && (
+                <span className="a-text">
+                  <Inline content={conv.parts} ctx={ctx} />
+                  {streaming && <span className="cursor-blink" />}
+                </span>
+                {conv.done && conv.grounded && (
                   <>
-                    <div className="sources-box">
-                      <div className="sources-head"><Ic.quote size={13} /> Sources · {ans.sources.length}</div>
-                      {ans.sources.map((s, i) => (
-                        <button key={i} className="src-item" onClick={() => nav(s.path)}>
-                          <span className="src-num">{i + 1}</span>
-                          <span>
-                            <div className="src-title">{s.title}</div>
-                            <div className="src-path">{s.path}#{s.heading.toLowerCase().replace(/\s+/g, "-")}</div>
-                          </span>
-                        </button>
-                      ))}
-                    </div>
+                    {conv.sources.length > 0 && (
+                      <div className="sources-box">
+                        <div className="sources-head"><Ic.quote size={13} /> Sources · {conv.sources.length}</div>
+                        {conv.sources.map((s, i) => (
+                          <button key={i} className="src-item" onClick={() => navSource(s.source)}>
+                            <span className="src-num">{i + 1}</span>
+                            <span>
+                              <div className="src-title">{titleForSource(s.source)}</div>
+                              <div className="src-path">{s.source}</div>
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     <div className="file-cta">
-                      <button
-                        className={"btn-file" + (conv.filed ? " filed" : "")}
-                        onClick={() => !conv.filed && onFile(ans)}
-                        disabled={conv.filed}
-                      >
+                      <button className={"btn-file" + (conv.filed ? " filed" : "")} onClick={() => !conv.filed && onFile()} disabled={conv.filed}>
                         {conv.filed ? <><Ic.check size={15} /> Filed into wiki</> : <><Ic.plus size={15} /> File into wiki</>}
                       </button>
                       {!conv.filed && <span className="file-hint">Keep this answer as a permanent, linked page</span>}
@@ -196,7 +151,7 @@ export function ChatPane({
               <div className="a-block">
                 <div className="a-refuse">
                   <Ic.alert className="ic" size={18} />
-                  <span className="a-text"><Inline content={ans.answer} ctx={ctx} /></span>
+                  <span className="a-text"><Inline content={conv.parts} ctx={ctx} /></span>
                 </div>
               </div>
             )}
@@ -206,12 +161,8 @@ export function ChatPane({
 
       <div className="chat-foot">
         <div className="chat-input">
-          <input
-            value={v}
-            placeholder="Ask a follow-up…"
-            onChange={(e) => setV(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && submit()}
-          />
+          <input value={v} placeholder="Ask a follow-up…" onChange={(e) => setV(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && submit()} />
           <button className="ask-send" disabled={!v.trim()} onClick={submit} style={{ width: 32, height: 32 }}>
             <Ic.arrowUp size={16} />
           </button>
@@ -320,13 +271,8 @@ export function ModelPicker({
                 <label>Base URL</label>
                 <input value={url} onChange={(e) => setUrl(e.target.value)} spellCheck={false} />
                 <label>Model name</label>
-                <input
-                  value={mname}
-                  onChange={(e) => setMname(e.target.value)}
-                  placeholder="e.g. mixtral-8x7b"
-                  spellCheck={false}
-                  onKeyDown={(e) => e.key === "Enter" && saveEndpoint()}
-                />
+                <input value={mname} onChange={(e) => setMname(e.target.value)} placeholder="e.g. mixtral-8x7b" spellCheck={false}
+                  onKeyDown={(e) => e.key === "Enter" && saveEndpoint()} />
                 <div className="mp-form-row">
                   <button className="btn" onClick={() => setAdding(false)}>Back</button>
                   <button className="btn primary" disabled={!mname.trim()} onClick={saveEndpoint}>Add &amp; use</button>

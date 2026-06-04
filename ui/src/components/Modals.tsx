@@ -1,39 +1,66 @@
-/* Ingest modal, history/undo modal, and toast. */
-import { useState, useEffect } from "react";
+/* Ingest modal (wired to the real ingest op), history/undo modal, and toast. */
+import { useState, useEffect, useRef } from "react";
 import { Ic } from "./icons";
+import type { IngestResultDto } from "../api/client";
 import type { HistEntry } from "../types";
 
-// ---- Ingest: drop -> integrate -> touched pages (3 steps) ----
+// ---- Ingest: source -> integrate -> touched pages ----
+// v0 ingest takes a local .md/.txt path or an http(s) URL (the core's supported
+// inputs). Dropping raw file *bytes* needs the desktop shell or an upload endpoint —
+// noted in the hint; the URL/path field drives the real op today.
 export function IngestModal({
   onClose,
-  onFiled,
+  runIngest,
   nav,
+  knownPaths,
 }: {
   onClose: () => void;
-  onFiled: () => void;
+  runIngest: (source: string) => Promise<IngestResultDto>;
   nav: (path: string) => void;
+  knownPaths: Set<string>;
 }) {
-  const [phase, setPhase] = useState<"drop" | "working" | "done">("drop");
+  const [phase, setPhase] = useState<"drop" | "working" | "done" | "error">("drop");
   const [hot, setHot] = useState(false);
+  const [src, setSrc] = useState("");
+  const [result, setResult] = useState<IngestResultDto | null>(null);
+  const [err, setErr] = useState("");
   const [step, setStep] = useState(0);
 
-  const steps = ["Converting to markdown", "Reading source", "Integrating into wiki", "Committing change"];
-  const touched = [
-    { tag: "new", name: "wiki/concepts/water-chemistry.md" },
-    { tag: "upd", name: "wiki/concepts/extraction.md" },
-    { tag: "upd", name: "wiki/index.md" },
-  ];
+  const steps = ["Reading the source", "Integrating into the wiki", "Committing the change"];
 
-  const begin = () => {
+  // Indeterminate progress while the agent works (real events aren't a fixed 4 steps).
+  useEffect(() => {
+    if (phase !== "working") return;
+    const t = setInterval(() => setStep((s) => (s + 1) % steps.length), 900);
+    return () => clearInterval(t);
+  }, [phase]);
+
+  const begin = async (source: string) => {
+    const s = source.trim();
+    if (!s) return;
     setPhase("working");
     setStep(0);
-    let i = 0;
-    const adv = () => {
-      i++;
-      if (i < steps.length) { setStep(i); setTimeout(adv, 720); }
-      else { setStep(steps.length); setTimeout(() => setPhase("done"), 500); }
-    };
-    setTimeout(adv, 720);
+    try {
+      const r = await runIngest(s);
+      if (!r.committed) {
+        setErr(`Nothing was committed (${r.terminal}) — the wiki is unchanged.`);
+        setPhase("error");
+        return;
+      }
+      setResult(r);
+      setPhase("done");
+    } catch (e) {
+      setErr((e as Error).message || String(e));
+      setPhase("error");
+    }
+  };
+
+  const onDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setHot(false);
+    // A dragged link/URL arrives as text; file bytes can't yield a path in the browser.
+    const uri = e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain");
+    if (uri) begin(uri);
   };
 
   return (
@@ -44,38 +71,48 @@ export function IngestModal({
           <div>
             <div className="modal-title">Add a source</div>
             <div className="modal-sub">
-              {phase === "done"
-                ? "Integrated — one undoable change."
-                : "Drop a file; the wiki reads it and updates affected pages."}
+              {phase === "done" ? "Integrated — one undoable change." : "Give a URL or local file path; the wiki reads it and updates affected pages."}
             </div>
           </div>
           <button className="icon-btn modal-x" onClick={onClose}><Ic.x size={17} /></button>
         </div>
         <div className="modal-body">
           {phase === "drop" && (
-            <div
-              className={"dropzone" + (hot ? " hot" : "")}
-              onDragOver={(e) => { e.preventDefault(); setHot(true); }}
-              onDragLeave={() => setHot(false)}
-              onDrop={(e) => { e.preventDefault(); setHot(false); begin(); }}
-              onClick={begin}
-            >
-              <div className="dz-ic"><Ic.upload /></div>
-              <div className="dz-title">Drop a PDF, web page, or image</div>
-              <div className="dz-sub">or <span className="dz-pick">browse your files</span> · processed locally</div>
-            </div>
+            <>
+              <div
+                className={"dropzone" + (hot ? " hot" : "")}
+                onDragOver={(e) => { e.preventDefault(); setHot(true); }}
+                onDragLeave={() => setHot(false)}
+                onDrop={onDrop}
+              >
+                <div className="dz-ic"><Ic.upload /></div>
+                <div className="dz-title">Drop a URL, or enter a source below</div>
+                <div className="dz-sub">http(s) URL or a local <span style={{ fontFamily: "var(--mono)" }}>.md</span>/<span style={{ fontFamily: "var(--mono)" }}>.txt</span> path · processed locally</div>
+              </div>
+              <div className="chat-input" style={{ marginTop: 14 }}>
+                <input
+                  value={src}
+                  placeholder="https://…  or  /path/to/notes.md"
+                  spellCheck={false}
+                  onChange={(e) => setSrc(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && begin(src)}
+                />
+                <button className="ask-send" disabled={!src.trim()} onClick={() => begin(src)} style={{ width: 32, height: 32 }}>
+                  <Ic.arrow size={16} />
+                </button>
+              </div>
+            </>
           )}
 
           {phase === "working" && (
             <div>
               <div className="ingest-row">
-                <div className="ingest-file">PDF</div>
+                <div className="ingest-file">SRC</div>
                 <div>
-                  <div className="ingest-name">water-and-coffee.pdf</div>
-                  <div className="ingest-meta">1.2 MB · local</div>
+                  <div className="ingest-name" style={{ wordBreak: "break-all" }}>{src || "source"}</div>
+                  <div className="ingest-meta">reading · local</div>
                 </div>
               </div>
-              <div className="progress"><div className="progress-bar" style={{ width: `${(step / steps.length) * 100}%` }} /></div>
               <div style={{ marginTop: 8 }}>
                 {steps.map((s, i) => (
                   <div key={i} className={"step-line" + (i < step ? " done" : "")}>
@@ -89,23 +126,38 @@ export function IngestModal({
             </div>
           )}
 
-          {phase === "done" && (
+          {phase === "done" && result && (
             <div>
               <div className="step-line done" style={{ color: "#3f7d5a", fontWeight: 500, marginBottom: 6 }}>
-                <Ic.check className="ic" size={17} /> Added “water-and-coffee.pdf” · touched 3 pages
+                <Ic.check className="ic" size={17} /> Integrated · touched {result.touched.length} {result.touched.length === 1 ? "file" : "files"}
               </div>
               <div className="touched">
-                {touched.map((t, i) => (
-                  <button key={i} className="touched-item" onClick={() => { nav(t.name); onClose(); }}>
-                    <span className={"touched-tag " + (t.tag === "new" ? "tag-new" : "tag-upd")}>{t.tag === "new" ? "NEW" : "UPDATED"}</span>
-                    <span className="touched-name">{t.name}</span>
-                    <Ic.chevR style={{ marginLeft: "auto", color: "var(--ink-faint)" }} />
-                  </button>
-                ))}
+                {result.touched.map((path, i) => {
+                  const isNew = !knownPaths.has(path);
+                  return (
+                    <button key={i} className="touched-item" onClick={() => { nav(path); onClose(); }}>
+                      <span className={"touched-tag " + (isNew ? "tag-new" : "tag-upd")}>{isNew ? "NEW" : "UPDATED"}</span>
+                      <span className="touched-name">{path}</span>
+                      <Ic.chevR style={{ marginLeft: "auto", color: "var(--ink-faint)" }} />
+                    </button>
+                  );
+                })}
               </div>
               <div className="modal-foot">
-                <button className="btn" onClick={() => { onFiled(); onClose(); }}>Undo this</button>
                 <button className="btn primary" onClick={onClose}>Done</button>
+              </div>
+            </div>
+          )}
+
+          {phase === "error" && (
+            <div>
+              <div className="a-refuse" style={{ marginBottom: 14 }}>
+                <Ic.alert className="ic" size={18} />
+                <span className="a-text" style={{ fontSize: 15 }}>{err}</span>
+              </div>
+              <div className="modal-foot">
+                <button className="btn" onClick={() => { setPhase("drop"); setErr(""); }}>Try another</button>
+                <button className="btn primary" onClick={onClose}>Close</button>
               </div>
             </div>
           )}
@@ -120,10 +172,12 @@ export function HistoryModal({
   onClose,
   items,
   onUndo,
+  loading,
 }: {
   onClose: () => void;
   items: HistEntry[];
   onUndo: () => void;
+  loading: boolean;
 }) {
   return (
     <div className="scrim" onClick={onClose}>
@@ -137,6 +191,8 @@ export function HistoryModal({
           <button className="icon-btn modal-x" onClick={onClose}><Ic.x size={17} /></button>
         </div>
         <div className="modal-body" style={{ maxHeight: 420, overflowY: "auto" }}>
+          {loading && <div className="hist-when" style={{ padding: "8px 4px" }}>Loading…</div>}
+          {!loading && items.length === 0 && <div className="hist-when" style={{ padding: "8px 4px" }}>No history yet.</div>}
           {items.map((h, i) => (
             <div key={i} className="hist-item">
               <div className="hist-rail">
@@ -148,7 +204,8 @@ export function HistoryModal({
                 <div className="hist-when">{h.when}</div>
                 <div className="hist-files">{h.files}</div>
               </div>
-              {i === 0 && (
+              {/* Undo is only offered on the newest operation, and not on the baseline. */}
+              {i === 0 && items.length > 1 && (
                 <button className="hist-undo" onClick={onUndo}>
                   <Ic.undo size={13} style={{ verticalAlign: -2, marginRight: 3 }} />Undo
                 </button>
@@ -173,10 +230,11 @@ export function Toast({
   onAction: () => void;
   onDone: () => void;
 }) {
+  const done = useRef(onDone);
+  done.current = onDone;
   useEffect(() => {
-    const t = setTimeout(onDone, 4200);
+    const t = setTimeout(() => done.current(), 4200);
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
     <div className="toast-wrap">

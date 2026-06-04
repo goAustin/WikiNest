@@ -1,65 +1,175 @@
-/* App shell: routing, hover-preview, chat, ingest, history. */
-import React, { useState, useRef } from "react";
+/* App shell: real data flow over the Phase 3.1 API. Loads the page catalog and page
+   bodies from the core, streams query answers, files answers, ingests sources, and
+   drives undo/history — all through ui/src/api/client.ts. No mock content remains. */
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import { Ic } from "./icons";
 import { Sidebar, Reader, PreviewCard } from "./Reader";
 import { AskBar, ChatPane } from "./Chat";
 import { IngestModal, HistoryModal, Toast } from "./Modals";
-import { WIKI } from "../data/wiki";
-import type { Answer, Conversation, Ctx, Entry, HistEntry, Page, ToastState } from "../types";
+import * as api from "../api/client";
+import { mdToBlocks, parseInline, summaryOf } from "../lib/markdown";
+import { defaultModel, models as MODELS } from "../data/models";
+import type { Block, Conversation, Ctx, HistEntry, PreviewEntry, ToastState } from "../types";
 
-function slug(s: string) {
-  return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+/** "2 days ago" style relative time from an ISO date. */
+function relTime(iso: string): string {
+  const then = new Date(iso).getTime();
+  const secs = Math.max(0, Math.round((Date.now() - then) / 1000));
+  const units: [number, string][] = [
+    [60, "second"], [60, "minute"], [24, "hour"], [7, "day"], [4.345, "week"], [12, "month"], [Infinity, "year"],
+  ];
+  let n = secs;
+  let label = "second";
+  for (const [span, name] of units) {
+    if (n < span) { label = name; break; }
+    n = Math.floor(n / span);
+    label = name;
+  }
+  if (label === "second" && n < 45) return "just now";
+  return `${n} ${label}${n === 1 ? "" : "s"} ago`;
 }
 
 export function App() {
-  const [view, setView] = useState(WIKI.home);
+  const [pages, setPages] = useState<api.PageSummary[]>([]);
+  const [view, setView] = useState<string>("");
+  const [curPage, setCurPage] = useState<api.PageContent | null>(null);
+  const [blocks, setBlocks] = useState<Block[]>([]);
+  const [pageLoading, setPageLoading] = useState(false);
+
   const [chatOpen, setChatOpen] = useState(false);
   const [conv, setConv] = useState<Conversation | null>(null);
-  const [preview, setPreview] = useState<{ entry: Entry; rect: DOMRect } | null>(null);
+  const [preview, setPreview] = useState<{ entry: PreviewEntry; rect: DOMRect } | null>(null);
   const [modal, setModal] = useState<"ingest" | "history" | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
-  const [activeModel, setActiveModel] = useState(WIKI.defaultModel);
-  const [, forceTick] = useState(0);
-  const modelName = (id: string) => {
-    const m = WIKI.models.find((x) => x.id === id);
-    return m ? m.name : id;
-  };
-  const [hist, setHist] = useState<HistEntry[]>([
-    { op: "Ingested “The Coffee Roaster's Companion”", when: "2 days ago", files: "+1 source · 3 pages updated" },
-    { op: "Filed answer: “Ideal grind size for V60”", when: "4 days ago", files: "wiki/answers/grind-size-v60.md" },
-    { op: "Ingested “SCA Water Quality Standard”", when: "1 week ago", files: "+1 source · 2 pages updated" },
-  ]);
+  const [activeModel, setActiveModel] = useState(defaultModel);
+
+  const [hist, setHist] = useState<HistEntry[]>([]);
+  const [histLoading, setHistLoading] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // Cache of fetched page bodies (also feeds the hover-preview summary).
+  const cache = useRef<Map<string, api.PageContent>>(new Map());
 
-  const lookup = (path: string): Entry | null => WIKI.pages[path] || WIKI.sources[path] || null;
+  const modelName = (id: string) => MODELS.find((m) => m.id === id)?.name ?? id;
+  const knownPaths = () => new Set(pages.map((p) => p.path));
 
-  const nav = (path: string) => {
-    if (!lookup(path)) return;
+  const loadPages = useCallback(async (): Promise<api.PageSummary[]> => {
+    const { pages: list } = await api.listPages();
+    setPages(list);
+    return list;
+  }, []);
+
+  const fetchPage = useCallback(async (path: string): Promise<api.PageContent | null> => {
+    const hit = cache.current.get(path);
+    if (hit) return hit;
+    try {
+      const page = await api.getPage(path);
+      cache.current.set(path, page);
+      return page;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  // Initial load: catalog, then open the index (or first wiki page).
+  useEffect(() => {
+    void (async () => {
+      const list = await loadPages();
+      const home = list.find((p) => p.kind === "index") ?? list.find((p) => p.group === "wiki") ?? list[0];
+      if (home) setView(home.path);
+    })();
+  }, [loadPages]);
+
+  // Whenever the viewed path changes, load + render its markdown.
+  useEffect(() => {
+    if (!view) return;
+    let live = true;
+    setPageLoading(true);
+    void (async () => {
+      const page = await fetchPage(view);
+      if (!live) return;
+      setCurPage(page);
+      setBlocks(page ? mdToBlocks(page.markdown) : []);
+      setPageLoading(false);
+      if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    })();
+    return () => { live = false; };
+  }, [view, fetchPage]);
+
+  const nav = useCallback((path: string) => {
+    // Only navigate to pages that actually exist (dead wikilinks are inert).
+    if (!pages.some((p) => p.path === path)) return;
     setView(path);
     setPreview(null);
-    if (scrollRef.current) scrollRef.current.scrollTop = 0;
-  };
+  }, [pages]);
 
-  const showPreview = (target: string, el: HTMLElement | null) => {
+  const showPreview = useCallback((target: string, el: HTMLElement | null) => {
     clearTimeout(hoverTimer.current);
-    const entry = lookup(target);
-    if (!entry || !el) return;
+    if (!el || !pages.some((p) => p.path === target)) return;
     const rect = el.getBoundingClientRect();
-    hoverTimer.current = setTimeout(() => setPreview({ entry, rect }), 280);
-  };
-  const endPreview = () => {
+    hoverTimer.current = setTimeout(async () => {
+      const meta = pages.find((p) => p.path === target);
+      const body = await fetchPage(target);
+      setPreview({
+        entry: { kind: meta?.kind ?? "page", title: meta?.title ?? target, path: target, summary: body ? summaryOf(body.markdown) : "" },
+        rect,
+      });
+    }, 280);
+  }, [pages, fetchPage]);
+
+  const endPreview = useCallback(() => {
     clearTimeout(hoverTimer.current);
     hoverTimer.current = setTimeout(() => setPreview(null), 120);
-  };
+  }, []);
 
   const ctx: Ctx = { nav, preview: showPreview, previewEnd: endPreview, citeNum: () => "•" };
 
-  const ask = (q: string) => {
-    setConv({ q, filed: false, modelName: modelName(activeModel) });
+  // ---- query (streamed) ----
+  const ask = useCallback((q: string) => {
     setChatOpen(true);
-  };
+    setConv({ q, modelName: modelName(activeModel), parts: [], answerText: "", sources: [], grounded: true, done: false, filed: false });
+    void (async () => {
+      let acc = "";
+      try {
+        const result = await api.query(q, {
+          model: activeModel,
+          onDelta: (t) => {
+            acc += t;
+            setConv((c) => (c && c.q === q ? { ...c, parts: parseInline(acc) } : c));
+          },
+        });
+        setConv((c) =>
+          c && c.q === q
+            ? { ...c, parts: parseInline(result.answer), answerText: result.answer, sources: result.sources, grounded: result.grounded, done: true }
+            : c,
+        );
+      } catch (e) {
+        setConv((c) => (c && c.q === q ? { ...c, done: true, error: (e as Error).message } : c));
+      }
+    })();
+  }, [activeModel]);
+
+  // ---- file answer ----
+  const fileAnswer = useCallback(() => {
+    if (!conv || !conv.done || !conv.grounded || conv.filed) return;
+    const q = conv.q;
+    void (async () => {
+      try {
+        const result = await api.fileAnswer(q, conv.answerText);
+        if (!result.committed) {
+          setToast({ msg: `Not filed (${result.terminal}) — nothing added.` });
+          return;
+        }
+        cache.current.clear();
+        await loadPages();
+        setConv((c) => (c && c.q === q ? { ...c, filed: true } : c));
+        setToast({ msg: "Filed into wiki — a new linked page", action: result.page ? "View page" : undefined, target: result.page });
+      } catch (e) {
+        setToast({ msg: `Filing failed: ${(e as Error).message}` });
+      }
+    })();
+  }, [conv, loadPages]);
 
   const switchModel = (id: string) => {
     setActiveModel(id);
@@ -67,53 +177,75 @@ export function App() {
   };
 
   const addEndpoint = ({ name, endpoint }: { name: string; endpoint: string }) => {
-    const id = "custom-" + slug(name);
-    if (!WIKI.models.find((m) => m.id === id)) {
-      WIKI.models.push({ id, name, provider: "compatible", ctx: endpoint.replace(/^https?:\/\//, ""), local: true, endpoint });
+    const id = "custom-" + name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+    if (!MODELS.find((m) => m.id === id)) {
+      MODELS.push({ id, name, provider: "compatible", ctx: endpoint.replace(/^https?:\/\//, ""), local: true, endpoint });
     }
     setActiveModel(id);
-    forceTick((n) => n + 1);
     setToast({ msg: "Added " + name + " · now active" });
   };
 
-  const fileAnswer = (ans: Answer) => {
-    const path = "wiki/answers/" + slug(ans.fileTitle || "answer") + ".md";
-    const page: Page = {
-      kind: "answer",
-      title: ans.fileTitle || "Answer",
-      path,
-      meta: {
-        sources: ans.sources.length,
-        pages: 8,
-        updated: "just now",
-        from: ans.sources.filter((s) => s.path.startsWith("raw/")).map((s) => s.path),
-      },
-      body: [
-        { t: "lead", c: ans.answer },
-        { t: "related", c: ans.sources.filter((s) => WIKI.pages[s.path]).map((s) => ({ link: s.path, text: WIKI.pages[s.path].title })) },
-      ],
-    };
-    WIKI.pages[path] = page;
-    setConv((c) => (c ? { ...c, filed: true } : c));
-    setHist((h) => [{ op: "Filed answer: “" + (ans.fileTitle || "Answer") + "”", when: "just now", files: path }, ...h]);
-    setToast({ msg: "Filed into wiki — a new linked page", action: "View page", target: path });
-  };
+  // ---- ingest ----
+  const runIngest = useCallback(async (source: string): Promise<api.IngestResultDto> => {
+    const result = await api.ingest(source);
+    if (result.committed) {
+      cache.current.clear();
+      await loadPages();
+    }
+    return result;
+  }, [loadPages]);
 
-  const onIngestUndo = () => {
-    setToast({ msg: "Ingest reverted — wiki restored" });
-  };
-  const onHistoryUndo = () => {
-    setHist((h) => h.slice(1));
-    setModal(null);
-    setToast({ msg: "Reverted last change" });
-  };
+  // ---- history + undo ----
+  const openHistory = useCallback(() => {
+    setModal("history");
+    setHistLoading(true);
+    void (async () => {
+      try {
+        const { commits } = await api.history();
+        setHist(commits.map((c) => ({
+          op: c.subject,
+          when: relTime(c.date),
+          files: c.touched.length ? c.touched.join(" · ") : "—",
+        })));
+      } finally {
+        setHistLoading(false);
+      }
+    })();
+  }, []);
 
-  const page = lookup(view);
-  const crumb = view.split("/");
+  const onHistoryUndo = useCallback(() => {
+    void (async () => {
+      try {
+        const { undone } = await api.undo();
+        setModal(null);
+        if (!undone) {
+          setToast({ msg: "Nothing to undo." });
+          return;
+        }
+        cache.current.clear();
+        const list = await loadPages();
+        // If the current page was removed by the undo, fall back to the index.
+        if (!list.some((p) => p.path === view)) {
+          const home = list.find((p) => p.kind === "index") ?? list[0];
+          if (home) setView(home.path);
+        } else {
+          cache.current.delete(view);
+          const page = await api.getPage(view).catch(() => null);
+          setCurPage(page);
+          setBlocks(page ? mdToBlocks(page.markdown) : []);
+        }
+        setToast({ msg: `Reverted: ${undone.subject}` });
+      } catch (e) {
+        setToast({ msg: `Undo failed: ${(e as Error).message}` });
+      }
+    })();
+  }, [loadPages, view]);
+
+  const crumb = view ? view.split("/") : [];
 
   return (
     <div className="app">
-      <Sidebar current={view} nav={nav} onIngest={() => setModal("ingest")} onHistory={() => setModal("history")} />
+      <Sidebar pages={pages} current={view} nav={nav} onIngest={() => setModal("ingest")} onHistory={openHistory} />
 
       <div className="main">
         <div className="topbar">
@@ -126,14 +258,14 @@ export function App() {
             ))}
           </div>
           <div className="topbar-spacer" />
-          <button className="icon-btn" title="History & undo" onClick={() => setModal("history")}><Ic.clock size={18} /></button>
+          <button className="icon-btn" title="History & undo" onClick={openHistory}><Ic.clock size={18} /></button>
           <button className="icon-btn has-badge" title="Ask your wiki" onClick={() => setChatOpen((o) => !o)}>
             <Ic.spark size={18} style={{ color: chatOpen ? "var(--accent)" : undefined }} />
             {conv && !chatOpen && <span className="badge-dot" />}
           </button>
         </div>
 
-        <Reader page={page} ctx={ctx} scrollRef={scrollRef} />
+        <Reader page={curPage} blocks={blocks} ctx={ctx} scrollRef={scrollRef} loading={pageLoading} />
 
         {!chatOpen && <AskBar onAsk={ask} hidden={false} />}
       </div>
@@ -141,6 +273,7 @@ export function App() {
       <ChatPane
         open={chatOpen}
         conv={conv}
+        pages={pages}
         onAsk={ask}
         onFile={fileAnswer}
         nav={nav}
@@ -157,8 +290,8 @@ export function App() {
         </div>
       )}
 
-      {modal === "ingest" && <IngestModal onClose={() => setModal(null)} onFiled={onIngestUndo} nav={nav} />}
-      {modal === "history" && <HistoryModal onClose={() => setModal(null)} items={hist} onUndo={onHistoryUndo} />}
+      {modal === "ingest" && <IngestModal onClose={() => setModal(null)} runIngest={runIngest} nav={nav} knownPaths={knownPaths()} />}
+      {modal === "history" && <HistoryModal onClose={() => setModal(null)} items={hist} onUndo={onHistoryUndo} loading={histLoading} />}
 
       {toast && (
         <Toast
