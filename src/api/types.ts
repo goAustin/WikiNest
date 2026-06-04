@@ -1,0 +1,79 @@
+// Phase 3.1 — the Core↔UI API contract (ARCHITECTURE §4). These are the wire
+// shapes every operation returns; they are the one legitimate new boundary, not a
+// framework. The core stores markdown; the UI renders it — so page payloads carry
+// raw `markdown`, and the client owns presentation (the design's Block model).
+
+export type PageKind =
+  | "index"
+  | "log"
+  | "concept"
+  | "entity"
+  | "summary"
+  | "answer"
+  | "source"
+  | "page";
+
+export type PageGroup = "wiki" | "raw";
+
+/** A catalog row for the sidebar / browser (no body). */
+export interface PageSummary {
+  path: string; // workspace-relative, e.g. "wiki/Ada Lovelace.md"
+  title: string;
+  kind: PageKind;
+  group: PageGroup;
+}
+
+/** A single page for display/editing. `null` from getPage means "not found". */
+export interface PageContent extends PageSummary {
+  markdown: string;
+}
+
+/** One cited source backing a query answer (assembled from the BM25 ranking). */
+export interface QuerySource {
+  source: string; // "file.md#heading" id
+  heading: string;
+  score: number;
+  content: string; // first ~240 chars of the section
+}
+
+export interface QueryResult {
+  answer: string;
+  /** True when the answer came from the model (vs a refusal / not-indexed short-circuit). */
+  grounded: boolean;
+  sources: QuerySource[];
+}
+
+/** Result of a mutating operation (ingest / fileAnswer). */
+export interface MutationResult {
+  committed: boolean;
+  oid?: string;
+  touched: string[];
+  /** How the agent loop terminated; "end_turn" is success. */
+  terminal: string;
+  /** Best-guess primary page to navigate to (the new/updated wiki page). */
+  page?: string;
+}
+
+export interface IngestResultDto extends MutationResult {
+  /** The raw/ path the source was captured to (present even on rollback report). */
+  rawPath?: string;
+}
+
+export interface UndoResult {
+  /** null when there was nothing to undo (only the baseline remains). */
+  undone: { oid: string; subject: string; touched: string[] } | null;
+}
+
+export interface HistoryEntry {
+  oid: string;
+  subject: string;
+  date: string; // ISO
+  touched: string[];
+}
+
+/** SSE event envelopes for the streaming operations. */
+export type StreamEvent =
+  | { kind: "delta"; text: string } // query: a chunk of streamed answer
+  | { kind: "event"; event: unknown } // ingest/file: an agent loop event
+  | { kind: "done"; result: unknown } // terminal payload (QueryResult | MutationResult)
+  | { kind: "error"; message: string };

@@ -11,6 +11,8 @@
     "file-answer": "tsx scripts/file-answer.ts",
     "undo": "tsx scripts/undo.ts",
     "history": "tsx scripts/history.ts",
+    "serve": "tsx scripts/serve.ts",
+    "check:api": "tsx scripts/check-api.ts",
     "typecheck": "tsc --noEmit"
   },
   "keywords": [],

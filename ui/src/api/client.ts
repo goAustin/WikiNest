@@ -1,0 +1,151 @@
+/* Browser client for the Phase 3.1 Core↔UI API (served by `pnpm serve`, proxied at
+   /api in dev). Wire types mirror src/api/types.ts — the one boundary the product
+   adds. The mock data layer (data/wiki.ts) is replaced by these calls screen-by-
+   screen in the 3.2 wiring step; this module is that seam, ready to consume. */
+
+// ---- wire shapes (kept in sync with src/api/types.ts) ----
+export type PageKind = "index" | "log" | "concept" | "entity" | "summary" | "answer" | "source" | "page";
+export type PageGroup = "wiki" | "raw";
+
+export interface PageSummary {
+  path: string;
+  title: string;
+  kind: PageKind;
+  group: PageGroup;
+}
+export interface PageContent extends PageSummary {
+  markdown: string;
+}
+export interface QuerySource {
+  source: string;
+  heading: string;
+  score: number;
+  content: string;
+}
+export interface QueryResult {
+  answer: string;
+  grounded: boolean;
+  sources: QuerySource[];
+}
+export interface MutationResult {
+  committed: boolean;
+  oid?: string;
+  touched: string[];
+  terminal: string;
+  page?: string;
+}
+export interface IngestResultDto extends MutationResult {
+  rawPath?: string;
+}
+export interface HistoryEntry {
+  oid: string;
+  subject: string;
+  date: string;
+  touched: string[];
+}
+
+type StreamEvent =
+  | { kind: "delta"; text: string }
+  | { kind: "event"; event: unknown }
+  | { kind: "done"; result: unknown }
+  | { kind: "error"; message: string };
+
+const API = "/api";
+
+async function getJson<T>(path: string): Promise<T> {
+  const res = await fetch(`${API}${path}`);
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  return res.json() as Promise<T>;
+}
+
+/**
+ * POST `body` and consume the SSE response, dispatching each parsed event to
+ * `onEvent`. Resolves with the `done` payload (or rejects on an `error` event).
+ */
+async function postSse(
+  path: string,
+  body: unknown,
+  onEvent: (e: StreamEvent) => void,
+): Promise<unknown> {
+  const res = await fetch(`${API}${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.body) throw new Error("no response stream");
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  let done: unknown;
+  let failure: string | undefined;
+
+  for (;;) {
+    const { value, done: finished } = await reader.read();
+    if (finished) break;
+    buf += decoder.decode(value, { stream: true });
+    const frames = buf.split("\n\n");
+    buf = frames.pop() ?? ""; // keep the trailing partial frame
+    for (const frame of frames) {
+      const line = frame.replace(/^data: /, "").trim();
+      if (!line) continue;
+      const evt = JSON.parse(line) as StreamEvent;
+      if (evt.kind === "done") done = evt.result;
+      else if (evt.kind === "error") failure = evt.message;
+      else onEvent(evt);
+    }
+  }
+  if (failure) throw new Error(failure);
+  return done;
+}
+
+// ---- the §4 contract ----
+
+export function listPages(): Promise<{ pages: PageSummary[] }> {
+  return getJson("/pages");
+}
+
+export function getPage(path: string): Promise<PageContent> {
+  return getJson(`/page?path=${encodeURIComponent(path)}`);
+}
+
+export function history(page?: string): Promise<{ commits: HistoryEntry[] }> {
+  return getJson(page ? `/history?page=${encodeURIComponent(page)}` : "/history");
+}
+
+export async function undo(): Promise<{ undone: { oid: string; subject: string; touched: string[] } | null }> {
+  const res = await fetch(`${API}/undo`, { method: "POST" });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  return res.json();
+}
+
+/** Stream a grounded answer. `onDelta` receives answer text as it arrives. */
+export function query(
+  question: string,
+  opts: { model?: string; onDelta?: (text: string) => void } = {},
+): Promise<QueryResult> {
+  return postSse("/query", { question, model: opts.model }, (e) => {
+    if (e.kind === "delta") opts.onDelta?.(e.text);
+  }) as Promise<QueryResult>;
+}
+
+/** Ingest a source (local path or http(s) URL). `onEvent` receives agent-loop events. */
+export function ingest(
+  source: string,
+  opts: { model?: string; onEvent?: (event: unknown) => void } = {},
+): Promise<IngestResultDto> {
+  return postSse("/ingest", { source, model: opts.model }, (e) => {
+    if (e.kind === "event") opts.onEvent?.(e.event);
+  }) as Promise<IngestResultDto>;
+}
+
+/** Persist an approved answer as a wiki page. */
+export function fileAnswer(
+  question: string,
+  answer: string,
+  opts: { model?: string; onEvent?: (event: unknown) => void } = {},
+): Promise<MutationResult> {
+  return postSse("/file-answer", { question, answer, model: opts.model }, (e) => {
+    if (e.kind === "event") opts.onEvent?.(e.event);
+  }) as Promise<MutationResult>;
+}

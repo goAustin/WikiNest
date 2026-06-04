@@ -1,0 +1,200 @@
+// Phase 3.1 — the Core↔UI API, transport-agnostic. Each function wraps the working
+// core (ops + search + git) and returns a documented shape (api/types.ts). This
+// module IS the §4 boundary; the HTTP server (api/server.ts) is just one transport
+// over it — a Tauri/Electron shell could call these functions directly instead.
+//
+// Discipline preserved from the core: query is read-only; ingest/fileAnswer are the
+// only mutators and each is one reversible commit; raw/ is immutable; the BM25 index
+// is rebuilt by the ops themselves (and by undo here) so reads never see stale state.
+
+import type { Dirent } from "node:fs";
+import { readdir, readFile, stat } from "node:fs/promises";
+import { join, relative, sep } from "node:path";
+import type { AgentEvent } from "../agent/loop.js";
+import { ensureRepo, history as gitHistory, undoLast } from "../git/repo.js";
+import { ingest as ingestOp } from "../ops/ingest.js";
+import { fileAnswer as fileAnswerOp } from "../ops/fileAnswer.js";
+import { KbIndex } from "../search/bm25.js";
+import { runQuery, CANNOT_CONFIRM_MESSAGE, NOT_INDEXED_MESSAGE } from "../search/query.js";
+import { rebuildIndex } from "../search/reindex.js";
+import { ensureWorkspace, workspaceRoot } from "../workspace.js";
+import type {
+  HistoryEntry,
+  IngestResultDto,
+  MutationResult,
+  PageContent,
+  PageGroup,
+  PageKind,
+  PageSummary,
+  QueryResult,
+  UndoResult,
+} from "./types.js";
+
+const MD = /\.md$/i;
+
+function root(): string {
+  return workspaceRoot();
+}
+
+/** First `# Heading` text, else the filename without extension. */
+function titleOf(rel: string, markdown: string): string {
+  const m = markdown.match(/^#\s+(.+?)\s*$/m);
+  if (m) return m[1].trim();
+  const base = rel.split("/").pop() ?? rel;
+  return base.replace(MD, "");
+}
+
+/** Classify a page from its path + body (matches WIKI_SCHEMA page types). */
+function classify(rel: string, markdown: string): { kind: PageKind; group: PageGroup } {
+  const group: PageGroup = rel.startsWith("raw/") ? "raw" : "wiki";
+  if (rel === "wiki/index.md") return { kind: "index", group };
+  if (rel === "wiki/log.md") return { kind: "log", group };
+  if (group === "raw") return { kind: "source", group };
+  if (rel.startsWith("wiki/answers/")) return { kind: "answer", group };
+  // The schema records page type as a `**Type:** Entity (…)` line in the body.
+  const t = markdown.match(/^\*\*Type:\*\*\s*(\w+)/m)?.[1]?.toLowerCase();
+  if (t === "entity") return { kind: "entity", group };
+  if (t === "concept") return { kind: "concept", group };
+  if (t === "summary") return { kind: "summary", group };
+  return { kind: "page", group };
+}
+
+/** Recursively collect workspace-relative `.md` paths under `dir`. */
+async function walkMarkdown(base: string, dir: string, out: string[]): Promise<void> {
+  let entries: Dirent[];
+  try {
+    entries = (await readdir(join(base, dir), { withFileTypes: true })) as Dirent[];
+  } catch {
+    return; // directory absent (e.g. empty raw/) — nothing to list
+  }
+  for (const e of entries) {
+    const rel = dir ? `${dir}/${e.name}` : e.name;
+    if (e.isDirectory()) await walkMarkdown(base, rel, out);
+    else if (MD.test(e.name)) out.push(rel.split(sep).join("/"));
+  }
+}
+
+/** Catalog of every wiki page and raw source, for the browser. Reads no model. */
+export async function listPages(): Promise<{ pages: PageSummary[] }> {
+  const dir = await ensureWorkspace(root());
+  const rels: string[] = [];
+  await walkMarkdown(dir, "wiki", rels);
+  await walkMarkdown(dir, "raw", rels);
+
+  const pages: PageSummary[] = [];
+  for (const rel of rels.sort()) {
+    const markdown = await readFile(join(dir, rel), "utf8");
+    const { kind, group } = classify(rel, markdown);
+    pages.push({ path: rel, title: titleOf(rel, markdown), kind, group });
+  }
+  return { pages };
+}
+
+/** A single page's content, or `null` if it does not exist / escapes the vault. */
+export async function getPage(path: string): Promise<PageContent | null> {
+  const dir = await ensureWorkspace(root());
+  // Contain the read to the vault; reject traversal.
+  const abs = join(dir, path);
+  if (relative(dir, abs).startsWith("..")) return null;
+  if (!MD.test(path)) return null;
+  try {
+    if (!(await stat(abs)).isFile()) return null;
+  } catch {
+    return null;
+  }
+  const markdown = await readFile(abs, "utf8");
+  const { kind, group } = classify(path, markdown);
+  return { path, title: titleOf(path, markdown), kind, group, markdown };
+}
+
+/** Load the persisted BM25 index, rebuilding it on demand if absent. */
+async function loadIndex(dir: string): Promise<KbIndex> {
+  const indexPath = join(dir, ".kb", "index.json");
+  const loaded = await KbIndex.load(indexPath);
+  if (loaded) return loaded;
+  await rebuildIndex(dir); // first run / not yet indexed — build so the UI never errors
+  return (await KbIndex.load(indexPath)) ?? new KbIndex();
+}
+
+export interface QueryOpts {
+  onDelta?: (text: string) => void;
+  model?: string;
+}
+
+/**
+ * Answer `question` from the wiki. Read-only: never mutates the vault. `grounded`
+ * is false for the two short-circuits (not-indexed / refusal), true otherwise.
+ */
+export async function query(question: string, opts: QueryOpts = {}): Promise<QueryResult> {
+  const dir = await ensureWorkspace(root());
+  const index = await loadIndex(dir);
+  const { answer, sources } = await runQuery(index, question, { onDelta: opts.onDelta });
+  const grounded = answer !== CANNOT_CONFIRM_MESSAGE && answer !== NOT_INDEXED_MESSAGE;
+  return { answer, grounded, sources };
+}
+
+/** The new/updated wiki page worth navigating to after a mutation. */
+function primaryPage(touched: string[]): string | undefined {
+  return touched.find((p) => p.startsWith("wiki/") && p !== "wiki/index.md" && p !== "wiki/log.md");
+}
+
+export interface IngestOpts {
+  onEvent?: (event: AgentEvent) => void;
+  signal: AbortSignal;
+  model?: string;
+}
+
+/** Ingest a local `.md`/`.txt` path or http(s) URL as one reversible operation. */
+export async function ingest(source: string, opts: IngestOpts): Promise<IngestResultDto> {
+  const r = await ingestOp({ source, onEvent: opts.onEvent, signal: opts.signal, model: opts.model });
+  return {
+    committed: r.committed,
+    oid: r.oid,
+    touched: r.touched,
+    terminal: r.terminal,
+    rawPath: r.rawPath,
+    page: primaryPage(r.touched),
+  };
+}
+
+export interface FileAnswerOpts {
+  onEvent?: (event: AgentEvent) => void;
+  signal: AbortSignal;
+  model?: string;
+}
+
+/** Persist an approved answer as a durable, linked page (reuses the ingest write path). */
+export async function fileAnswer(
+  question: string,
+  answer: string,
+  opts: FileAnswerOpts,
+): Promise<MutationResult> {
+  const r = await fileAnswerOp({
+    question,
+    answer,
+    onEvent: opts.onEvent,
+    signal: opts.signal,
+    model: opts.model,
+  });
+  return {
+    committed: r.committed,
+    oid: r.oid,
+    touched: r.touched,
+    terminal: r.terminal,
+    page: primaryPage(r.touched),
+  };
+}
+
+/** Revert the last operation (git-backed) and refresh the search index. */
+export async function undo(): Promise<UndoResult> {
+  const repo = await ensureRepo(root());
+  const undone = await undoLast(repo);
+  if (undone) await rebuildIndex(repo.dir); // keep queries consistent with the reverted tree
+  return { undone };
+}
+
+/** Operation history — whole-vault, or scoped to a single page. Newest first. */
+export async function history(page?: string): Promise<HistoryEntry[]> {
+  const repo = await ensureRepo(root());
+  return gitHistory(repo, page);
+}
