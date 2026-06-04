@@ -1,0 +1,103 @@
+/* Shared types for the LLM-Wiki client.
+   Mirrors the shape of the mock data; when the 3.1 Core↔UI API lands, the
+   data layer is what gets swapped — these types are the contract the UI reads. */
+
+export type InlinePart =
+  | string
+  | { strong: string }
+  | { link: string; text: string }
+  | { cite: string };
+
+export type InlineContent = string | InlinePart[];
+
+export type Block =
+  | { t: "lead"; c: InlineContent }
+  | { t: "h2"; c: string }
+  | { t: "p"; c: InlineContent }
+  | { t: "flag"; title: string; c: InlinePart[] }
+  | { t: "related"; c: { link: string; text: string }[] }
+  | { t: "cards"; c: { to: string; title: string; note: string }[] };
+
+export interface PageMeta {
+  sources?: number;
+  pages?: number;
+  updated?: string;
+  from?: string[];
+}
+
+export interface Page {
+  kind: "index" | "concept" | "entity" | "answer";
+  title: string;
+  path: string;
+  meta?: PageMeta;
+  body: Block[];
+}
+
+export interface Source {
+  kind: "source";
+  title: string;
+  sourceType: string;
+  added: string;
+  path: string;
+  summary: string;
+}
+
+export type Entry = Page | Source;
+
+export interface AnswerSource {
+  path: string;
+  heading: string;
+  title: string;
+}
+
+export interface Answer {
+  grounded: boolean;
+  answer: InlinePart[];
+  sources: AnswerSource[];
+  fileTitle?: string;
+}
+
+export interface Provider {
+  id: string;
+  label: string;
+  mono: string;
+  color: string;
+}
+
+export interface Model {
+  id: string;
+  name: string;
+  provider: string;
+  ctx: string;
+  longContext?: boolean;
+  isDefault?: boolean;
+  local?: boolean;
+  endpoint?: string;
+}
+
+export interface HistEntry {
+  op: string;
+  when: string;
+  files: string;
+}
+
+export interface Conversation {
+  q: string;
+  filed: boolean;
+  modelName: string;
+}
+
+export interface ToastState {
+  msg: string;
+  action?: string;
+  target?: string;
+}
+
+/** Render context threaded through the reading + chat panes. */
+export interface Ctx {
+  nav: (path: string) => void;
+  preview: (target: string, el: HTMLElement | null) => void;
+  previewEnd: () => void;
+  /** Reassigned per-render by Reader/ChatPane to scope citation numbering. */
+  citeNum: (path: string) => number | string;
+}
