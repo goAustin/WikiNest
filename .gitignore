@@ -8,4 +8,7 @@ workspace/
 # Generated BM25 search index (rebuild with `pnpm kb:index`).
 .kb/
 
+# Python venv for the markitdown ingest seam — machine-local, rebuilt by `pnpm ingest:setup`.
+.venv/
+
 # No build step yet (tsx-only). Add `dist` here if/when one is introduced.

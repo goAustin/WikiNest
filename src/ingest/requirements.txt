@@ -1,0 +1,5 @@
+# Ingest seam (ARCHITECTURE §3.5) — converts PDF/Office/images/audio/HTML/CSV/… to
+# markdown. Installed into the project .venv by `pnpm ingest:setup`. Pinned to the
+# exact version src/ingest/convert.py was written against (convert_uri + .markdown),
+# so a future install can't drift the API out from under the converter.
+markitdown[all]==0.1.6

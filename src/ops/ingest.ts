@@ -1,12 +1,12 @@
 // Phase 2.2 — ingest. Capture one source into the immutable `raw/` store, then let
 // the agent fold it into the wiki (summary + entity/concept pages + index + log) as a
-// single committed operation. v0 handles local `.md`/`.txt` files and http(s) URLs
-// (HTML → markdown via turndown); messy formats / PDFs stay deferred to the Python
-// seam (ARCHITECTURE §3.5).
+// single committed operation. `.md`/`.txt` files are read verbatim; everything else —
+// local files (PDF/Office/images/audio/CSV/…) and http(s) URLs — is converted to
+// markdown via the markitdown Python seam (ARCHITECTURE §3.5, src/ingest/convert.ts).
 
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { basename, extname, join } from "node:path";
-import TurndownService from "turndown";
+import { basename, extname, join, resolve } from "node:path";
+import { convertToMarkdown } from "../ingest/convert.js";
 import { FileState } from "../agent/fileState.js";
 import type { AgentEvent } from "../agent/loop.js";
 import { userText } from "../agent/messages.js";
@@ -48,6 +48,7 @@ async function exists(path: string): Promise<boolean> {
 async function captureSource(
   root: string,
   source: string,
+  signal: AbortSignal,
 ): Promise<{ rawRel: string; text: string }> {
   await mkdir(join(root, "raw"), { recursive: true });
 
@@ -55,25 +56,21 @@ async function captureSource(
   let text: string;
 
   if (isUrl(source)) {
-    const res = await fetch(source);
-    if (!res.ok) throw new Error(`Fetch failed: ${res.status} ${res.statusText} for ${source}`);
-    const body = await res.text();
-    const contentType = res.headers.get("content-type") ?? "";
-    const looksHtml = contentType.includes("html") || /^\s*(<!doctype html|<html)/i.test(body);
-    text = looksHtml
-      ? new TurndownService({ headingStyle: "atx", codeBlockStyle: "fenced" }).turndown(body)
-      : body;
+    text = await convertToMarkdown(source, { signal });
     const url = new URL(source);
     filename = `${slugify(`${url.hostname} ${url.pathname}`)}.md`;
   } else {
     const ext = extname(source).toLowerCase();
-    if (ext !== ".md" && ext !== ".txt") {
-      throw new Error(
-        `Unsupported source "${source}" (${ext || "no extension"}). v0 ingest takes a local .md/.txt file or an http(s) URL.`,
-      );
+    if (ext === ".md" || ext === ".txt") {
+      // Plain text / markdown need no conversion — read verbatim (and don't round-trip
+      // markdown through a converter).
+      text = await readFile(source, "utf8");
+      filename = basename(source);
+    } else {
+      // Any other format (PDF, Office, images, audio, HTML, CSV/JSON/XML, …) → markitdown.
+      text = await convertToMarkdown(resolve(source), { signal });
+      filename = `${slugify(basename(source, extname(source)))}.md`;
     }
-    text = await readFile(source, "utf8");
-    filename = basename(source);
   }
 
   const rawRel = join("raw", filename);
@@ -93,7 +90,7 @@ export async function ingest(args: IngestArgs): Promise<IngestResult> {
   const root = args.workspaceRoot ?? workspaceRoot();
   const repo = await ensureRepo(root);
 
-  const { rawRel, text } = await captureSource(root, args.source);
+  const { rawRel, text } = await captureSource(root, args.source, args.signal);
 
   const ctx: ToolContext = { root, fileState: new FileState(), writesAllowed: true };
   const seed = userText(
