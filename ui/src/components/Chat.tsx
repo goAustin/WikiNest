@@ -42,7 +42,6 @@ export function ChatPane({
   models,
   providers,
   onModelChange,
-  onAddEndpoint,
 }: {
   open: boolean;
   conv: Conversation | null;
@@ -56,7 +55,6 @@ export function ChatPane({
   models: Model[];
   providers: Provider[];
   onModelChange: (id: string) => void;
-  onAddEndpoint: (e: { name: string; endpoint: string }) => void;
 }) {
   const [v, setV] = useState("");
   const submit = () => { if (v.trim()) { onAsk(v.trim()); setV(""); } };
@@ -90,7 +88,7 @@ export function ChatPane({
       <div className="chat-head">
         <Ic.spark className="spark" size={18} />
         <span className="chat-title">Ask your wiki</span>
-        <ModelPicker activeId={activeModel} onPick={onModelChange} models={models} providers={providers} onAddEndpoint={onAddEndpoint} />
+        <ModelPicker activeId={activeModel} onPick={onModelChange} models={models} providers={providers} />
         <button className="icon-btn" onClick={onClose}><Ic.x size={16} /></button>
       </div>
 
@@ -182,19 +180,14 @@ export function ModelPicker({
   onPick,
   models,
   providers,
-  onAddEndpoint,
 }: {
   activeId: string;
   onPick: (id: string) => void;
   models: Model[];
   providers: Provider[];
-  onAddEndpoint: (e: { name: string; endpoint: string }) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [rect, setRect] = useState<DOMRect | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [url, setUrl] = useState("http://localhost:8000/v1");
-  const [mname, setMname] = useState("");
   const btnRef = useRef<HTMLButtonElement>(null);
 
   const active = models.find((m) => m.id === activeId) || models[0];
@@ -204,7 +197,6 @@ export function ModelPicker({
   const toggle = () => {
     if (!open && btnRef.current) setRect(btnRef.current.getBoundingClientRect());
     setOpen((o) => !o);
-    setAdding(false);
   };
   const pick = (m: Model) => { onPick(m.id); setOpen(false); };
 
@@ -219,14 +211,6 @@ export function ModelPicker({
     popStyle = { top: rect.bottom + 8, left };
   }
 
-  const saveEndpoint = () => {
-    if (!mname.trim()) return;
-    onAddEndpoint({ name: mname.trim(), endpoint: url.trim() });
-    setOpen(false);
-    setAdding(false);
-    setMname("");
-  };
-
   return (
     <>
       <button ref={btnRef} className="model-btn" onClick={toggle} title="Active model">
@@ -239,60 +223,38 @@ export function ModelPicker({
         <>
           <div style={{ position: "fixed", inset: 0, zIndex: 69 }} onClick={() => setOpen(false)} />
           <div className="model-pop" style={popStyle}>
-            {!adding ? (
-              <>
-                {providers.map((p) => {
-                  const ms = models.filter((m) => m.provider === p.id);
-                  if (!ms.length) return null;
-                  const off = p.configured === false;
-                  return (
-                    <div className={"mp-group" + (off ? " mp-off" : "")} key={p.id}>
-                      <div className="mp-glabel">
-                        <Mono p={p} /> {p.label}
-                        {off && <span className="mp-need">set {p.envKey ?? "API key"}</span>}
-                      </div>
-                      {ms.map((m) => (
-                        <button
-                          key={m.id}
-                          className="mp-item"
-                          disabled={off}
-                          title={off ? `Set ${p.envKey ?? "the API key"} to enable ${p.label}` : undefined}
-                          onClick={() => { if (!off) pick(m); }}
-                        >
-                          <span>
-                            <span className="mp-name">
-                              {m.name}
-                              {m.longContext && <span className="mp-lc">LONG-CONTEXT</span>}
-                              {m.local && <span className="mp-local">LOCAL</span>}
-                            </span>
-                            <span className="mp-ctx">{m.ctx}</span>
-                          </span>
-                          {m.id === activeId && <Ic.check className="mp-check" size={16} />}
-                        </button>
-                      ))}
-                      {p.id === "compatible" && (
-                        <button className="mp-add" onClick={() => setAdding(true)}>
-                          <span className="pmono">+</span> Add custom endpoint…
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </>
-            ) : (
-              <div className="mp-form">
-                <div className="mp-glabel" style={{ paddingLeft: 0 }}>OpenAI-compatible endpoint</div>
-                <label>Base URL</label>
-                <input value={url} onChange={(e) => setUrl(e.target.value)} spellCheck={false} />
-                <label>Model name</label>
-                <input value={mname} onChange={(e) => setMname(e.target.value)} placeholder="e.g. mixtral-8x7b" spellCheck={false}
-                  onKeyDown={(e) => e.key === "Enter" && saveEndpoint()} />
-                <div className="mp-form-row">
-                  <button className="btn" onClick={() => setAdding(false)}>Back</button>
-                  <button className="btn primary" disabled={!mname.trim()} onClick={saveEndpoint}>Add &amp; use</button>
+            {providers.map((p) => {
+              const ms = models.filter((m) => m.provider === p.id);
+              if (!ms.length) return null;
+              const off = p.configured === false;
+              return (
+                <div className={"mp-group" + (off ? " mp-off" : "")} key={p.id}>
+                  <div className="mp-glabel">
+                    <Mono p={p} /> {p.label}
+                    {off && <span className="mp-need">set {p.envKey ?? "API key"}</span>}
+                  </div>
+                  {ms.map((m) => (
+                    <button
+                      key={m.id}
+                      className="mp-item"
+                      disabled={off}
+                      title={off ? `Set ${p.envKey ?? "the API key"} to enable ${p.label}` : undefined}
+                      onClick={() => { if (!off) pick(m); }}
+                    >
+                      <span>
+                        <span className="mp-name">
+                          {m.name}
+                          {m.longContext && <span className="mp-lc">LONG-CONTEXT</span>}
+                          {m.local && <span className="mp-local">LOCAL</span>}
+                        </span>
+                        <span className="mp-ctx">{m.ctx}</span>
+                      </span>
+                      {m.id === activeId && <Ic.check className="mp-check" size={16} />}
+                    </button>
+                  ))}
                 </div>
-              </div>
-            )}
+              );
+            })}
           </div>
         </>
       )}

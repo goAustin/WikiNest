@@ -5,9 +5,10 @@ import type { IngestResultDto } from "../api/client";
 import type { HistEntry } from "../types";
 
 // ---- Ingest: source -> integrate -> touched pages ----
-// v0 ingest takes a local .md/.txt path or an http(s) URL (the core's supported
-// inputs). Dropping raw file *bytes* needs the desktop shell or an upload endpoint —
-// noted in the hint; the URL/path field drives the real op today.
+// Ingest takes an http(s) URL or a local file PATH. The core converts rich formats
+// (PDF, Office docs, images, audio, HTML, CSV, …) to markdown via markitdown, and reads
+// .md/.txt verbatim. Dropping raw file *bytes* still needs the desktop shell or an upload
+// endpoint (the browser can't supply a path), so the field drives the real op via path/URL.
 export function IngestModal({
   onClose,
   runIngest,
@@ -87,12 +88,12 @@ export function IngestModal({
               >
                 <div className="dz-ic"><Ic.upload /></div>
                 <div className="dz-title">Drop a URL, or enter a source below</div>
-                <div className="dz-sub">http(s) URL or a local <span style={{ fontFamily: "var(--mono)" }}>.md</span>/<span style={{ fontFamily: "var(--mono)" }}>.txt</span> path · processed locally</div>
+                <div className="dz-sub">http(s) URL or a local file path — PDF, Office docs, images, <span style={{ fontFamily: "var(--mono)" }}>.md</span>, and more · processed locally</div>
               </div>
               <div className="chat-input" style={{ marginTop: 14 }}>
                 <input
                   value={src}
-                  placeholder="https://…  or  /path/to/notes.md"
+                  placeholder="https://…  or  /path/to/report.pdf"
                   spellCheck={false}
                   onChange={(e) => setSrc(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && begin(src)}

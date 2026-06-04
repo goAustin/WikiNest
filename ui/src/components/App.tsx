@@ -192,22 +192,6 @@ export function App() {
     setToast({ msg: "Now using " + modelName(id) });
   };
 
-  const addEndpoint = ({ name, endpoint }: { name: string; endpoint: string }) => {
-    const id = "custom-" + name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
-    setModels((ms) =>
-      ms.some((m) => m.id === id)
-        ? ms
-        : [...ms, { id, name, provider: "compatible", ctx: endpoint.replace(/^https?:\/\//, ""), local: true, endpoint }],
-    );
-    setProviders((ps) =>
-      ps.some((p) => p.id === "compatible")
-        ? ps
-        : [...ps, { id: "compatible", label: "OpenAI-compatible", mono: "•", color: "#7a7263", configured: true }],
-    );
-    setActiveModel(id);
-    setToast({ msg: "Added " + name + " · now active" });
-  };
-
   // ---- ingest ----
   const runIngest = useCallback(async (source: string): Promise<api.IngestResultDto> => {
     const result = await api.ingest(source, { model: activeModel });
@@ -306,7 +290,6 @@ export function App() {
         models={models}
         providers={providers}
         onModelChange={switchModel}
-        onAddEndpoint={addEndpoint}
       />
 
       {preview && (

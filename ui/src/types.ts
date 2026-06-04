@@ -77,7 +77,6 @@ export interface Model {
   longContext?: boolean;
   isDefault?: boolean;
   local?: boolean;
-  endpoint?: string;
 }
 
 export interface HistEntry {
