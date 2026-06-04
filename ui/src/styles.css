@@ -319,6 +319,10 @@ button { font-family: inherit; cursor: pointer; }
 .mp-lc { font-size: 9.5px; font-weight: 700; letter-spacing: .03em; color: var(--accent-ink); background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: 4px; padding: 1px 5px; }
 .mp-local { font-size: 9.5px; font-weight: 700; letter-spacing: .03em; color: #6b6152; background: #f1ebdf; border: 1px solid #e3dac9; border-radius: 4px; padding: 1px 5px; }
 .mp-div { height: 1px; background: var(--line-soft); margin: 4px 6px; }
+.mp-need { margin-left: auto; font-size: 9.5px; font-weight: 700; letter-spacing: .02em; color: #9a7a3f; background: #f6eedd; border: 1px solid #e7d9bb; border-radius: 4px; padding: 1px 5px; text-transform: none; }
+.mp-off .mp-item { opacity: .45; }
+.mp-item:disabled { cursor: not-allowed; }
+.mp-item:disabled:hover { background: none; }
 .mp-add { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; border: none; background: none; padding: 8px; border-radius: 9px; color: var(--ink-soft); font-size: 13px; font-weight: 500; }
 .mp-add:hover { background: var(--raised); color: var(--ink); }
 .mp-add .pmono { background: none; border: 1.5px dashed var(--line-strong); color: var(--ink-faint); }

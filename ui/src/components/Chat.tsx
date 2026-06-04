@@ -4,7 +4,7 @@
 import React, { useState, useRef } from "react";
 import { Ic } from "./icons";
 import { Inline, WikiLink, Citation } from "./Reader";
-import { providers as PROVIDERS, models as MODELS, suggested as SUGGESTED } from "../data/models";
+import { suggested as SUGGESTED } from "../data/models";
 import type { PageSummary } from "../api/client";
 import type { Conversation, Ctx, Model, Provider } from "../types";
 
@@ -39,6 +39,8 @@ export function ChatPane({
   ctx,
   onClose,
   activeModel,
+  models,
+  providers,
   onModelChange,
   onAddEndpoint,
 }: {
@@ -51,6 +53,8 @@ export function ChatPane({
   ctx: Ctx;
   onClose: () => void;
   activeModel: string;
+  models: Model[];
+  providers: Provider[];
   onModelChange: (id: string) => void;
   onAddEndpoint: (e: { name: string; endpoint: string }) => void;
 }) {
@@ -86,7 +90,7 @@ export function ChatPane({
       <div className="chat-head">
         <Ic.spark className="spark" size={18} />
         <span className="chat-title">Ask your wiki</span>
-        <ModelPicker activeId={activeModel} onPick={onModelChange} models={MODELS} providers={PROVIDERS} onAddEndpoint={onAddEndpoint} />
+        <ModelPicker activeId={activeModel} onPick={onModelChange} models={models} providers={providers} onAddEndpoint={onAddEndpoint} />
         <button className="icon-btn" onClick={onClose}><Ic.x size={16} /></button>
       </div>
 
@@ -195,7 +199,7 @@ export function ModelPicker({
 
   const active = models.find((m) => m.id === activeId) || models[0];
   const prov = (id: string) => providers.find((p) => p.id === id);
-  const ap = prov(active.provider);
+  const ap = active ? prov(active.provider) : undefined;
 
   const toggle = () => {
     if (!open && btnRef.current) setRect(btnRef.current.getBoundingClientRect());
@@ -227,7 +231,7 @@ export function ModelPicker({
     <>
       <button ref={btnRef} className="model-btn" onClick={toggle} title="Active model">
         <Mono p={ap} />
-        <span className="mn">{active.name}</span>
+        <span className="mn">{active ? active.name : "Model"}</span>
         <Ic.chevR className="chev" size={12} style={{ transform: "rotate(90deg)" }} />
       </button>
 
@@ -240,11 +244,21 @@ export function ModelPicker({
                 {providers.map((p) => {
                   const ms = models.filter((m) => m.provider === p.id);
                   if (!ms.length) return null;
+                  const off = p.configured === false;
                   return (
-                    <div className="mp-group" key={p.id}>
-                      <div className="mp-glabel"><Mono p={p} /> {p.label}</div>
+                    <div className={"mp-group" + (off ? " mp-off" : "")} key={p.id}>
+                      <div className="mp-glabel">
+                        <Mono p={p} /> {p.label}
+                        {off && <span className="mp-need">set {p.envKey ?? "API key"}</span>}
+                      </div>
                       {ms.map((m) => (
-                        <button key={m.id} className="mp-item" onClick={() => pick(m)}>
+                        <button
+                          key={m.id}
+                          className="mp-item"
+                          disabled={off}
+                          title={off ? `Set ${p.envKey ?? "the API key"} to enable ${p.label}` : undefined}
+                          onClick={() => { if (!off) pick(m); }}
+                        >
                           <span>
                             <span className="mp-name">
                               {m.name}

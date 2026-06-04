@@ -45,7 +45,7 @@ export interface RunOperationArgs {
 export async function runOperation(args: RunOperationArgs): Promise<OperationResult> {
   const { repo, ctx, systemPrompt, seedMessages, commitMessage, onEvent, signal, model } = args;
 
-  const provider = getProvider("anthropic");
+  const provider = getProvider(model);
   const registry = new ToolRegistry();
   const messages: LoopMessage[] = [...seedMessages];
 

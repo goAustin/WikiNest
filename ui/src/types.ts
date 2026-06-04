@@ -63,6 +63,10 @@ export interface Provider {
   label: string;
   mono: string;
   color: string;
+  /** Whether the server has this provider's API key (false → picker greys it out). */
+  configured?: boolean;
+  /** Env var the user must set to enable this provider. */
+  envKey?: string;
 }
 
 export interface Model {

@@ -1,22 +1,30 @@
-// Minimal provider factory. For now it only knows Anthropic; future providers
-// (OpenAI/Google/OpenAI-compatible, ARCHITECTURE §3.4, scheduled for 3.3)
-// register here without touching the ModelProvider interface.
+// Provider factory. Resolves a model id → the right concrete provider via the
+// registry (registry.ts): Anthropic models → AnthropicProvider; everything else
+// (OpenAI / DeepSeek / MiniMax / GLM / local) → the one OpenAI-compatible adapter,
+// configured with that provider's baseURL + API key. Callers pass the model id and
+// stay provider-agnostic.
 
 import { AnthropicProvider } from "./anthropic.js";
+import { OpenAICompatibleProvider } from "./openai.js";
+import { apiKeyFor, resolveProvider } from "./registry.js";
 import type { ModelProvider } from "./types.js";
 
-export type ProviderName = "anthropic";
+/** Build the provider that serves `model` (default model when omitted). */
+export function getProvider(model?: string): ModelProvider {
+  const spec = resolveProvider(model);
+  const apiKey = apiKeyFor(spec);
 
-export function getProvider(name: ProviderName = "anthropic"): ModelProvider {
-  switch (name) {
-    case "anthropic":
-      return new AnthropicProvider();
-    default: {
-      // Exhaustiveness guard — adding a ProviderName without a case is an error.
-      const _never: never = name;
-      throw new Error(`Unknown model provider: ${String(_never)}`);
-    }
+  if (spec.kind === "anthropic") {
+    return new AnthropicProvider({ apiKey, ...(model ? { model } : {}) });
   }
+  return new OpenAICompatibleProvider({
+    apiKey,
+    baseURL: spec.baseURL!,
+    label: spec.label,
+    envKey: spec.envKey,
+    ...(model ? { model } : {}),
+  });
 }
 
 export * from "./types.js";
+export * from "./registry.js";

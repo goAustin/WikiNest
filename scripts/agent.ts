@@ -81,7 +81,7 @@ async function runOnce(
   systemPrompt: string,
   model: string | undefined,
 ): Promise<void> {
-  const provider = getProvider("anthropic");
+  const provider = getProvider(model);
   const controller = new AbortController();
 
   const onSigint = () => controller.abort();

@@ -71,6 +71,37 @@ export interface HistoryEntry {
   touched: string[];
 }
 
+/** A selectable provider, with whether its API key is configured server-side. */
+export interface ProviderInfo {
+  id: string;
+  label: string;
+  /** Whether the provider's API key env var is set (false → picker greys it out). */
+  configured: boolean;
+  /** The env var that supplies the key (so the UI can tell the user what to set). */
+  envKey?: string;
+  /** Display-only badge glyph + color. */
+  mono: string;
+  color: string;
+}
+
+/** A selectable model, grouped under its provider. */
+export interface ModelInfo {
+  id: string;
+  name: string;
+  provider: string;
+  ctx: string;
+  longContext?: boolean;
+  isDefault?: boolean;
+  local?: boolean;
+}
+
+/** Capability snapshot for the model picker (GET /api/providers). */
+export interface ProvidersResult {
+  providers: ProviderInfo[];
+  models: ModelInfo[];
+  defaultModel: string;
+}
+
 /** SSE event envelopes for the streaming operations. */
 export type StreamEvent =
   | { kind: "delta"; text: string } // query: a chunk of streamed answer

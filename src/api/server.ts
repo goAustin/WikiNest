@@ -71,6 +71,9 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const page = await core.getPage(p);
     return page ? send(res, 200, page) : send(res, 404, { error: "not found" });
   }
+  if (method === "GET" && path === "/api/providers") {
+    return send(res, 200, await core.listProviders());
+  }
   if (method === "GET" && path === "/api/history") {
     const page = str(url.searchParams.get("page"));
     return send(res, 200, { commits: await core.history(page) });

@@ -8,8 +8,7 @@ import { AskBar, ChatPane } from "./Chat";
 import { IngestModal, HistoryModal, Toast } from "./Modals";
 import * as api from "../api/client";
 import { mdToBlocks, parseInline, summaryOf } from "../lib/markdown";
-import { defaultModel, models as MODELS } from "../data/models";
-import type { Block, Conversation, Ctx, HistEntry, PreviewEntry, ToastState } from "../types";
+import type { Block, Conversation, Ctx, HistEntry, Model, PreviewEntry, Provider, ToastState } from "../types";
 
 /** "2 days ago" style relative time from an ISO date. */
 function relTime(iso: string): string {
@@ -41,7 +40,10 @@ export function App() {
   const [preview, setPreview] = useState<{ entry: PreviewEntry; rect: DOMRect } | null>(null);
   const [modal, setModal] = useState<"ingest" | "history" | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
-  const [activeModel, setActiveModel] = useState(defaultModel);
+  // Model lineup + which providers have a key — served by the core (§3.3).
+  const [models, setModels] = useState<Model[]>([]);
+  const [providers, setProviders] = useState<Provider[]>([]);
+  const [activeModel, setActiveModel] = useState("");
 
   const [hist, setHist] = useState<HistEntry[]>([]);
   const [histLoading, setHistLoading] = useState(false);
@@ -51,7 +53,7 @@ export function App() {
   // Cache of fetched page bodies (also feeds the hover-preview summary).
   const cache = useRef<Map<string, api.PageContent>>(new Map());
 
-  const modelName = (id: string) => MODELS.find((m) => m.id === id)?.name ?? id;
+  const modelName = (id: string) => models.find((m) => m.id === id)?.name ?? id;
   const knownPaths = () => new Set(pages.map((p) => p.path));
 
   const loadPages = useCallback(async (): Promise<api.PageSummary[]> => {
@@ -70,6 +72,20 @@ export function App() {
     } catch {
       return null;
     }
+  }, []);
+
+  // Load the model lineup + key-configuration status for the picker (§3.3).
+  useEffect(() => {
+    void (async () => {
+      try {
+        const caps = await api.getProviders();
+        setProviders(caps.providers);
+        setModels(caps.models);
+        setActiveModel((cur) => cur || caps.defaultModel);
+      } catch {
+        /* picker stays empty if the capability endpoint is unreachable */
+      }
+    })();
   }, []);
 
   // Initial load: catalog, then open the index (or first wiki page).
@@ -156,7 +172,7 @@ export function App() {
     const q = conv.q;
     void (async () => {
       try {
-        const result = await api.fileAnswer(q, conv.answerText);
+        const result = await api.fileAnswer(q, conv.answerText, { model: activeModel });
         if (!result.committed) {
           setToast({ msg: `Not filed (${result.terminal}) — nothing added.` });
           return;
@@ -169,7 +185,7 @@ export function App() {
         setToast({ msg: `Filing failed: ${(e as Error).message}` });
       }
     })();
-  }, [conv, loadPages]);
+  }, [conv, loadPages, activeModel]);
 
   const switchModel = (id: string) => {
     setActiveModel(id);
@@ -178,22 +194,29 @@ export function App() {
 
   const addEndpoint = ({ name, endpoint }: { name: string; endpoint: string }) => {
     const id = "custom-" + name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
-    if (!MODELS.find((m) => m.id === id)) {
-      MODELS.push({ id, name, provider: "compatible", ctx: endpoint.replace(/^https?:\/\//, ""), local: true, endpoint });
-    }
+    setModels((ms) =>
+      ms.some((m) => m.id === id)
+        ? ms
+        : [...ms, { id, name, provider: "compatible", ctx: endpoint.replace(/^https?:\/\//, ""), local: true, endpoint }],
+    );
+    setProviders((ps) =>
+      ps.some((p) => p.id === "compatible")
+        ? ps
+        : [...ps, { id: "compatible", label: "OpenAI-compatible", mono: "•", color: "#7a7263", configured: true }],
+    );
     setActiveModel(id);
     setToast({ msg: "Added " + name + " · now active" });
   };
 
   // ---- ingest ----
   const runIngest = useCallback(async (source: string): Promise<api.IngestResultDto> => {
-    const result = await api.ingest(source);
+    const result = await api.ingest(source, { model: activeModel });
     if (result.committed) {
       cache.current.clear();
       await loadPages();
     }
     return result;
-  }, [loadPages]);
+  }, [loadPages, activeModel]);
 
   // ---- history + undo ----
   const openHistory = useCallback(() => {
@@ -280,6 +303,8 @@ export function App() {
         ctx={ctx}
         onClose={() => setChatOpen(false)}
         activeModel={activeModel}
+        models={models}
+        providers={providers}
         onModelChange={switchModel}
         onAddEndpoint={addEndpoint}
       />

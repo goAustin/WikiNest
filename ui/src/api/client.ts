@@ -43,6 +43,28 @@ export interface HistoryEntry {
   date: string;
   touched: string[];
 }
+export interface ProviderInfo {
+  id: string;
+  label: string;
+  configured: boolean;
+  envKey?: string;
+  mono: string;
+  color: string;
+}
+export interface ModelInfo {
+  id: string;
+  name: string;
+  provider: string;
+  ctx: string;
+  longContext?: boolean;
+  isDefault?: boolean;
+  local?: boolean;
+}
+export interface ProvidersResult {
+  providers: ProviderInfo[];
+  models: ModelInfo[];
+  defaultModel: string;
+}
 
 type StreamEvent =
   | { kind: "delta"; text: string }
@@ -107,6 +129,11 @@ export function listPages(): Promise<{ pages: PageSummary[] }> {
 
 export function getPage(path: string): Promise<PageContent> {
   return getJson(`/page?path=${encodeURIComponent(path)}`);
+}
+
+/** The model-picker capability snapshot: providers (+ configured), models, default. */
+export function getProviders(): Promise<ProvidersResult> {
+  return getJson("/providers");
 }
 
 export function history(page?: string): Promise<{ commits: HistoryEntry[] }> {

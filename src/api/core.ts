@@ -18,6 +18,7 @@ import { KbIndex } from "../search/bm25.js";
 import { runQuery, CANNOT_CONFIRM_MESSAGE, NOT_INDEXED_MESSAGE } from "../search/query.js";
 import { rebuildIndex } from "../search/reindex.js";
 import { ensureWorkspace, workspaceRoot } from "../workspace.js";
+import { DEFAULT_MODEL, MODELS, PROVIDERS, isConfigured } from "../model/registry.js";
 import type {
   HistoryEntry,
   IngestResultDto,
@@ -26,6 +27,7 @@ import type {
   PageGroup,
   PageKind,
   PageSummary,
+  ProvidersResult,
   QueryResult,
   UndoResult,
 } from "./types.js";
@@ -107,6 +109,26 @@ export async function getPage(path: string): Promise<PageContent | null> {
   return { path, title: titleOf(path, markdown), kind, group, markdown };
 }
 
+/**
+ * The model picker's capability snapshot: every provider with whether its API key
+ * is set (read from the server's env), the model lineup, and the default. Read-only;
+ * never exposes the key values themselves.
+ */
+export async function listProviders(): Promise<ProvidersResult> {
+  return {
+    providers: PROVIDERS.map((p) => ({
+      id: p.id,
+      label: p.label,
+      configured: isConfigured(p),
+      ...(p.envKey ? { envKey: p.envKey } : {}),
+      mono: p.mono,
+      color: p.color,
+    })),
+    models: MODELS,
+    defaultModel: DEFAULT_MODEL,
+  };
+}
+
 /** Load the persisted BM25 index, rebuilding it on demand if absent. */
 async function loadIndex(dir: string): Promise<KbIndex> {
   const indexPath = join(dir, ".kb", "index.json");
@@ -128,7 +150,10 @@ export interface QueryOpts {
 export async function query(question: string, opts: QueryOpts = {}): Promise<QueryResult> {
   const dir = await ensureWorkspace(root());
   const index = await loadIndex(dir);
-  const { answer, sources } = await runQuery(index, question, { onDelta: opts.onDelta });
+  const { answer, sources } = await runQuery(index, question, {
+    onDelta: opts.onDelta,
+    ...(opts.model ? { model: opts.model } : {}),
+  });
   const grounded = answer !== CANNOT_CONFIRM_MESSAGE && answer !== NOT_INDEXED_MESSAGE;
   return { answer, grounded, sources };
 }

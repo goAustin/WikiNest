@@ -7,7 +7,7 @@
 import "dotenv/config";
 import { getProvider } from "../src/model/index.js";
 
-const provider = getProvider("anthropic");
+const provider = getProvider();
 
 const stream = provider.stream([
   { role: "user", content: "In one short sentence, introduce yourself and name the model you are." },

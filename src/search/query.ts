@@ -58,6 +58,8 @@ function sourcesFrom(ranked: RankedSection[]): SourceInfo[] {
 export interface QueryOptions {
   k?: number;
   provider?: ModelProvider;
+  /** Model id to answer with; selects the provider when `provider` is not given. */
+  model?: string;
   /**
    * Called with each text chunk as the model streams its answer. Invoked only on
    * the model-call path — the no-model short-circuits (not-indexed / refusal)
@@ -87,9 +89,10 @@ export async function runQuery(
     return { answer: CANNOT_CONFIRM_MESSAGE, sources: [] };
   }
 
-  const provider = opts.provider ?? getProvider("anthropic");
+  const provider = opts.provider ?? getProvider(opts.model);
   const stream = provider.stream([{ role: "user", content: buildPrompt(question, ranked) }], {
     system: SYSTEM_PROMPT,
+    ...(opts.model ? { model: opts.model } : {}),
   });
 
   if (opts.onDelta) {
