@@ -42,6 +42,20 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> 
   return JSON.parse(raw) as Record<string, unknown>;
 }
 
+/** Read a raw (binary) request body into a Buffer, capped at `maxBytes`. */
+async function readBuffer(req: IncomingMessage, maxBytes: number): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const c of req) {
+    total += (c as Buffer).length;
+    if (total > maxBytes) throw new Error(`upload exceeds the ${Math.round(maxBytes / 1e6)}MB limit`);
+    chunks.push(c as Buffer);
+  }
+  return Buffer.concat(chunks);
+}
+
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+
 function str(v: unknown): string | undefined {
   return typeof v === "string" && v.trim() ? v.trim() : undefined;
 }
@@ -82,15 +96,27 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     return send(res, 200, await core.undo());
   }
 
+  // Stage uploaded file bytes (drag/drop or picker) to a temp path, then the client
+  // feeds that path to /api/ingest. Filename rides in ?name=; body is the raw bytes.
+  if (method === "POST" && path === "/api/upload") {
+    const name = str(url.searchParams.get("name")) ?? "upload";
+    const bytes = await readBuffer(req, MAX_UPLOAD_BYTES);
+    if (!bytes.length) return send(res, 400, { error: "empty upload" });
+    return send(res, 200, await core.saveUpload(name, bytes));
+  }
+
   // ---- streaming paths (SSE) ----
   if (method === "POST" && path === "/api/query") {
     const body = await readJson(req);
     const question = str(body.question);
     if (!question) return send(res, 400, { error: "missing question" });
+    const controller = new AbortController();
+    req.on("close", () => controller.abort()); // browser navigated away → stop the model
     const { emit, close } = openSse(res);
     try {
       const result = await core.query(question, {
         model: str(body.model),
+        signal: controller.signal,
         onDelta: (text) => emit({ kind: "delta", text }),
       });
       emit({ kind: "done", result });

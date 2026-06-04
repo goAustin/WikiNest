@@ -66,6 +66,8 @@ export interface QueryOptions {
    * never fire it, so a caller can tell "streamed" from "returned verbatim".
    */
   onDelta?: (text: string) => void;
+  /** Abort the in-flight model call (e.g. the browser navigated away). */
+  signal?: AbortSignal;
 }
 
 /**
@@ -93,6 +95,7 @@ export async function runQuery(
   const stream = provider.stream([{ role: "user", content: buildPrompt(question, ranked) }], {
     system: SYSTEM_PROMPT,
     ...(opts.model ? { model: opts.model } : {}),
+    ...(opts.signal ? { signal: opts.signal } : {}),
   });
 
   if (opts.onDelta) {

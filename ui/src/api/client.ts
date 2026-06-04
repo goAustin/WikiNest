@@ -37,6 +37,9 @@ export interface MutationResult {
 export interface IngestResultDto extends MutationResult {
   rawPath?: string;
 }
+export interface UploadResult {
+  path: string;
+}
 export interface HistoryEntry {
   oid: string;
   subject: string;
@@ -88,11 +91,13 @@ async function postSse(
   path: string,
   body: unknown,
   onEvent: (e: StreamEvent) => void,
+  signal?: AbortSignal,
 ): Promise<unknown> {
   const res = await fetch(`${API}${path}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
+    signal,
   });
   if (!res.body) throw new Error("no response stream");
 
@@ -149,30 +154,44 @@ export async function undo(): Promise<{ undone: { oid: string; subject: string; 
 /** Stream a grounded answer. `onDelta` receives answer text as it arrives. */
 export function query(
   question: string,
-  opts: { model?: string; onDelta?: (text: string) => void } = {},
+  opts: { model?: string; onDelta?: (text: string) => void; signal?: AbortSignal } = {},
 ): Promise<QueryResult> {
   return postSse("/query", { question, model: opts.model }, (e) => {
     if (e.kind === "delta") opts.onDelta?.(e.text);
-  }) as Promise<QueryResult>;
+  }, opts.signal) as Promise<QueryResult>;
+}
+
+/**
+ * Upload raw file bytes (drag/drop or file picker — the browser can't expose a path)
+ * to a server-side temp path. Feed the returned `path` straight to `ingest`.
+ */
+export async function uploadFile(file: File, signal?: AbortSignal): Promise<UploadResult> {
+  const res = await fetch(`${API}/upload?name=${encodeURIComponent(file.name)}`, {
+    method: "POST",
+    body: file,
+    signal,
+  });
+  if (!res.ok) throw new Error(`upload failed: ${res.status} ${res.statusText}`);
+  return res.json() as Promise<UploadResult>;
 }
 
 /** Ingest a source (local path or http(s) URL). `onEvent` receives agent-loop events. */
 export function ingest(
   source: string,
-  opts: { model?: string; onEvent?: (event: unknown) => void } = {},
+  opts: { model?: string; onEvent?: (event: unknown) => void; signal?: AbortSignal } = {},
 ): Promise<IngestResultDto> {
   return postSse("/ingest", { source, model: opts.model }, (e) => {
     if (e.kind === "event") opts.onEvent?.(e.event);
-  }) as Promise<IngestResultDto>;
+  }, opts.signal) as Promise<IngestResultDto>;
 }
 
 /** Persist an approved answer as a wiki page. */
 export function fileAnswer(
   question: string,
   answer: string,
-  opts: { model?: string; onEvent?: (event: unknown) => void } = {},
+  opts: { model?: string; onEvent?: (event: unknown) => void; signal?: AbortSignal } = {},
 ): Promise<MutationResult> {
   return postSse("/file-answer", { question, answer, model: opts.model }, (e) => {
     if (e.kind === "event") opts.onEvent?.(e.event);
-  }) as Promise<MutationResult>;
+  }, opts.signal) as Promise<MutationResult>;
 }

@@ -1,14 +1,16 @@
 /* Ingest modal (wired to the real ingest op), history/undo modal, and toast. */
 import { useState, useEffect, useRef } from "react";
 import { Ic } from "./icons";
+import { uploadFile } from "../api/client";
 import type { IngestResultDto } from "../api/client";
 import type { HistEntry } from "../types";
 
 // ---- Ingest: source -> integrate -> touched pages ----
-// Ingest takes an http(s) URL or a local file PATH. The core converts rich formats
-// (PDF, Office docs, images, audio, HTML, CSV, …) to markdown via markitdown, and reads
-// .md/.txt verbatim. Dropping raw file *bytes* still needs the desktop shell or an upload
-// endpoint (the browser can't supply a path), so the field drives the real op via path/URL.
+// Three ways in, all funnelling to the core's ingest (URL or local PATH): paste/drop a
+// URL, type a local path, or drop/choose a FILE. Since the browser can't expose a file's
+// path, dropped/picked file bytes are uploaded to a server-side temp path first
+// (api.uploadFile -> POST /api/upload), then that path is ingested. The core converts
+// rich formats (PDF, Office docs, images, audio, HTML, CSV, …) via markitdown.
 export function IngestModal({
   onClose,
   runIngest,
@@ -16,7 +18,10 @@ export function IngestModal({
   knownPaths,
 }: {
   onClose: () => void;
-  runIngest: (source: string) => Promise<IngestResultDto>;
+  runIngest: (
+    source: string,
+    opts?: { signal?: AbortSignal; onEvent?: (event: unknown) => void },
+  ) => Promise<IngestResultDto>;
   nav: (path: string) => void;
   knownPaths: Set<string>;
 }) {
@@ -26,40 +31,99 @@ export function IngestModal({
   const [result, setResult] = useState<IngestResultDto | null>(null);
   const [err, setErr] = useState("");
   const [step, setStep] = useState(0);
+  const [elapsed, setElapsed] = useState(0);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const ctrl = useRef<AbortController | null>(null);
 
   const steps = ["Reading the source", "Integrating into the wiki", "Committing the change"];
 
-  // Indeterminate progress while the agent works (real events aren't a fixed 4 steps).
+  // Elapsed-time ticker while working, so a slow-but-live ingest reads as "working",
+  // not "stuck" (this replaces the old fake step-cycler).
   useEffect(() => {
     if (phase !== "working") return;
-    const t = setInterval(() => setStep((s) => (s + 1) % steps.length), 900);
+    setElapsed(0);
+    const t = setInterval(() => setElapsed((e) => e + 1), 1000);
     return () => clearInterval(t);
   }, [phase]);
+
+  // Closing the Importer (unmount) cancels any in-flight op → server rolls back atomically.
+  useEffect(() => () => ctrl.current?.abort(), []);
+
+  // Advance progress monotonically from REAL agent events — never loops/resets.
+  const onAgentEvent = (ev: unknown) => {
+    const e = ev as { type?: string; stopReason?: string };
+    setStep((s) => {
+      if (e.type === "turn_end" && e.stopReason === "end_turn") return 2; // final turn → committing
+      if (e.type === "text_delta" || e.type === "tool_call" || e.type === "tool_use_start" || e.type === "tool_result") {
+        return Math.max(s, 1); // the agent is integrating
+      }
+      return s;
+    });
+  };
+
+  // Run ingest for a path/URL with the active controller; apply the result unless cancelled.
+  const runWith = async (source: string, controller: AbortController) => {
+    const r = await runIngest(source, { signal: controller.signal, onEvent: onAgentEvent });
+    if (controller.signal.aborted) return; // cancelled — already left the working phase
+    if (!r.committed) {
+      setErr(`Nothing was committed (${r.terminal}) — the wiki is unchanged.`);
+      setPhase("error");
+      return;
+    }
+    setResult(r);
+    setPhase("done");
+  };
 
   const begin = async (source: string) => {
     const s = source.trim();
     if (!s) return;
-    setPhase("working");
+    const controller = new AbortController();
+    ctrl.current = controller;
+    setSrc(s);
     setStep(0);
+    setPhase("working");
     try {
-      const r = await runIngest(s);
-      if (!r.committed) {
-        setErr(`Nothing was committed (${r.terminal}) — the wiki is unchanged.`);
-        setPhase("error");
-        return;
-      }
-      setResult(r);
-      setPhase("done");
+      await runWith(s, controller);
     } catch (e) {
+      if (controller.signal.aborted) return; // user cancelled — not an error
       setErr((e as Error).message || String(e));
       setPhase("error");
     }
   };
 
+  // Upload a dropped/chosen file's bytes, then ingest the returned server path.
+  const beginFile = async (file: File) => {
+    const controller = new AbortController();
+    ctrl.current = controller;
+    setSrc(file.name);
+    setStep(0);
+    setPhase("working");
+    try {
+      const { path } = await uploadFile(file, controller.signal);
+      await runWith(path, controller);
+    } catch (e) {
+      if (controller.signal.aborted) return; // user cancelled — not an error
+      setErr((e as Error).message || String(e));
+      setPhase("error");
+    }
+  };
+
+  // Cancel the in-flight op: aborts the request, which the server turns into an atomic
+  // rollback (no commit, raw/ removed). Returns to the drop screen so the user can retry.
+  const cancel = () => {
+    ctrl.current?.abort();
+    setStep(0);
+    setSrc("");
+    setPhase("drop");
+  };
+
   const onDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setHot(false);
-    // A dragged link/URL arrives as text; file bytes can't yield a path in the browser.
+    // A dragged OS file arrives as bytes (no path) → upload it; a dragged link/URL
+    // arrives as text → ingest it directly.
+    const file = e.dataTransfer.files?.[0];
+    if (file) { void beginFile(file); return; }
     const uri = e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain");
     if (uri) begin(uri);
   };
@@ -85,11 +149,23 @@ export function IngestModal({
                 onDragOver={(e) => { e.preventDefault(); setHot(true); }}
                 onDragLeave={() => setHot(false)}
                 onDrop={onDrop}
+                onClick={() => fileInput.current?.click()}
+                role="button"
               >
                 <div className="dz-ic"><Ic.upload /></div>
-                <div className="dz-title">Drop a URL, or enter a source below</div>
-                <div className="dz-sub">http(s) URL or a local file path — PDF, Office docs, images, <span style={{ fontFamily: "var(--mono)" }}>.md</span>, and more · processed locally</div>
+                <div className="dz-title">Drop a file or URL, or click to choose a file</div>
+                <div className="dz-sub">PDF, Office docs, images, <span style={{ fontFamily: "var(--mono)" }}>.md</span>, and more — or an http(s) URL · processed locally</div>
               </div>
+              <input
+                ref={fileInput}
+                type="file"
+                hidden
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = ""; // allow re-choosing the same file
+                  if (f) void beginFile(f);
+                }}
+              />
               <div className="chat-input" style={{ marginTop: 14 }}>
                 <input
                   value={src}
@@ -111,7 +187,7 @@ export function IngestModal({
                 <div className="ingest-file">SRC</div>
                 <div>
                   <div className="ingest-name" style={{ wordBreak: "break-all" }}>{src || "source"}</div>
-                  <div className="ingest-meta">reading · local</div>
+                  <div className="ingest-meta">working · {elapsed}s</div>
                 </div>
               </div>
               <div style={{ marginTop: 8 }}>
@@ -123,6 +199,9 @@ export function IngestModal({
                     {s}
                   </div>
                 ))}
+              </div>
+              <div className="modal-foot">
+                <button className="btn" onClick={cancel}>Cancel</button>
               </div>
             </div>
           )}

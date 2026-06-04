@@ -83,6 +83,7 @@ export async function* runAgent(
       system: systemPrompt,
       tools: registry.toolDefs(),
       maxTokens,
+      signal,
       ...(opts.model ? { model: opts.model } : {}),
     });
     // The error surfaces through the event iterator below; attach a no-op handler

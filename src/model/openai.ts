@@ -69,6 +69,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
     const url = `${this.baseURL}/chat/completions`;
     const headers: Record<string, string> = { "content-type": "application/json" };
     if (this.apiKey) headers.authorization = `Bearer ${this.apiKey}`;
+    const signal = opts.signal; // abort the in-flight stream on cancel
 
     let settleFinal!: (r: CompletionResponse) => void;
     let rejectFinal!: (e: unknown) => void;
@@ -80,7 +81,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
 
     async function* events(): AsyncGenerator<ModelEvent> {
       try {
-        const res = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
+        const res = await fetch(url, { method: "POST", headers, body: JSON.stringify(body), signal });
         if (!res.ok || !res.body) {
           const detail = await safeText(res);
           throw new Error(`${label} request failed (${res.status} ${res.statusText})${detail ? `: ${detail}` : ""}`);

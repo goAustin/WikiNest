@@ -94,6 +94,8 @@ export interface CompleteOptions {
   model?: string;
   /** Max output tokens. */
   maxTokens?: number;
+  /** Abort the in-flight request (stops token use mid-response when honored). */
+  signal?: AbortSignal;
 }
 
 /**

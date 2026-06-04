@@ -8,8 +8,9 @@
 // is rebuilt by the ops themselves (and by undo here) so reads never see stale state.
 
 import type { Dirent } from "node:fs";
-import { readdir, readFile, stat } from "node:fs/promises";
-import { join, relative, sep } from "node:path";
+import { mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, join, relative, sep } from "node:path";
 import type { AgentEvent } from "../agent/loop.js";
 import { ensureRepo, history as gitHistory, undoLast } from "../git/repo.js";
 import { ingest as ingestOp } from "../ops/ingest.js";
@@ -30,6 +31,7 @@ import type {
   ProvidersResult,
   QueryResult,
   UndoResult,
+  UploadResult,
 } from "./types.js";
 
 const MD = /\.md$/i;
@@ -141,6 +143,7 @@ async function loadIndex(dir: string): Promise<KbIndex> {
 export interface QueryOpts {
   onDelta?: (text: string) => void;
   model?: string;
+  signal?: AbortSignal;
 }
 
 /**
@@ -153,6 +156,7 @@ export async function query(question: string, opts: QueryOpts = {}): Promise<Que
   const { answer, sources } = await runQuery(index, question, {
     onDelta: opts.onDelta,
     ...(opts.model ? { model: opts.model } : {}),
+    ...(opts.signal ? { signal: opts.signal } : {}),
   });
   const grounded = answer !== CANNOT_CONFIRM_MESSAGE && answer !== NOT_INDEXED_MESSAGE;
   return { answer, grounded, sources };
@@ -161,6 +165,21 @@ export async function query(question: string, opts: QueryOpts = {}): Promise<Que
 /** The new/updated wiki page worth navigating to after a mutation. */
 function primaryPage(touched: string[]): string | undefined {
   return touched.find((p) => p.startsWith("wiki/") && p !== "wiki/index.md" && p !== "wiki/log.md");
+}
+
+/**
+ * Stage uploaded file bytes to a temp path so the normal `ingest` path can convert
+ * them. Browsers can't hand the server a filesystem path, so dropped/chosen files
+ * arrive as raw bytes; we write them to a unique temp dir (preserving the original
+ * basename so `raw/` is named sensibly) and return that path. The file lives in the OS
+ * temp dir — ephemeral staging, not the vault. Reject path-traversal in the name.
+ */
+export async function saveUpload(filename: string, bytes: Buffer): Promise<UploadResult> {
+  const safe = basename(filename ?? "").replace(/[/\\]/g, "").trim() || "upload";
+  const dir = await mkdtemp(join(tmpdir(), "llm-wiki-upload-"));
+  const abs = join(dir, safe);
+  await writeFile(abs, bytes);
+  return { path: abs };
 }
 
 export interface IngestOpts {

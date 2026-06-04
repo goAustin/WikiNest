@@ -193,14 +193,24 @@ export function App() {
   };
 
   // ---- ingest ----
-  const runIngest = useCallback(async (source: string): Promise<api.IngestResultDto> => {
-    const result = await api.ingest(source, { model: activeModel });
-    if (result.committed) {
-      cache.current.clear();
-      await loadPages();
-    }
-    return result;
-  }, [loadPages, activeModel]);
+  const runIngest = useCallback(
+    async (
+      source: string,
+      opts?: { signal?: AbortSignal; onEvent?: (event: unknown) => void },
+    ): Promise<api.IngestResultDto> => {
+      const result = await api.ingest(source, {
+        model: activeModel,
+        signal: opts?.signal,
+        onEvent: opts?.onEvent,
+      });
+      if (result.committed) {
+        cache.current.clear();
+        await loadPages();
+      }
+      return result;
+    },
+    [loadPages, activeModel],
+  );
 
   // ---- history + undo ----
   const openHistory = useCallback(() => {

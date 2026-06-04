@@ -59,6 +59,12 @@ export interface IngestResultDto extends MutationResult {
   rawPath?: string;
 }
 
+/** Result of staging uploaded file bytes to a server-side temp path for ingest. */
+export interface UploadResult {
+  /** Absolute path of the staged file; feed it straight to `ingest`. */
+  path: string;
+}
+
 export interface UndoResult {
   /** null when there was nothing to undo (only the baseline remains). */
   undone: { oid: string; subject: string; touched: string[] } | null;

@@ -37,13 +37,18 @@ export class AnthropicProvider implements ModelProvider {
   }
 
   stream(messages: Message[], opts: CompleteOptions = {}): ModelStream {
-    const sdkStream = this.client.messages.stream({
-      model: opts.model ?? this.model,
-      max_tokens: opts.maxTokens ?? DEFAULT_MAX_TOKENS,
-      messages: messages.map(toApiMessage),
-      ...(opts.system ? { system: opts.system } : {}),
-      ...(opts.tools?.length ? { tools: opts.tools.map(toApiTool) } : {}),
-    });
+    const sdkStream = this.client.messages.stream(
+      {
+        model: opts.model ?? this.model,
+        max_tokens: opts.maxTokens ?? DEFAULT_MAX_TOKENS,
+        messages: messages.map(toApiMessage),
+        ...(opts.system ? { system: opts.system } : {}),
+        ...(opts.tools?.length ? { tools: opts.tools.map(toApiTool) } : {}),
+      },
+      // Forward the abort signal so cancelling stops the in-flight response (and
+      // token use) immediately, not just between turns.
+      opts.signal ? { signal: opts.signal } : undefined,
+    );
 
     // finalMessage() is driven by the eagerly-started stream, so `final`
     // resolves whether or not the caller iterates the events below.
