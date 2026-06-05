@@ -42,6 +42,7 @@ export function ChatPane({
   models,
   providers,
   onModelChange,
+  onModelDownload,
 }: {
   open: boolean;
   conv: Conversation | null;
@@ -55,6 +56,7 @@ export function ChatPane({
   models: Model[];
   providers: Provider[];
   onModelChange: (id: string) => void;
+  onModelDownload: (model: Model, reachable: boolean) => void;
 }) {
   const [v, setV] = useState("");
   const submit = () => { if (v.trim()) { onAsk(v.trim()); setV(""); } };
@@ -82,13 +84,16 @@ export function ChatPane({
   }
 
   const streaming = conv ? !conv.done : false;
+  // Filing runs the agent loop, so a chat-only model (tools:false) can't file —
+  // querying needs no tools, so Q&A stays enabled regardless.
+  const activeToolCapable = models.find((m) => m.id === activeModel)?.tools !== false;
 
   return (
     <section className={"chat" + (open ? " open" : "")}>
       <div className="chat-head">
         <Ic.spark className="spark" size={18} />
         <span className="chat-title">Ask your wiki</span>
-        <ModelPicker activeId={activeModel} onPick={onModelChange} models={models} providers={providers} />
+        <ModelPicker activeId={activeModel} onPick={onModelChange} onDownload={onModelDownload} models={models} providers={providers} />
         <button className="icon-btn" onClick={onClose}><Ic.x size={16} /></button>
       </div>
 
@@ -133,18 +138,35 @@ export function ChatPane({
                           <button key={i} className="src-item" onClick={() => navSource(s.source)}>
                             <span className="src-num">{i + 1}</span>
                             <span>
-                              <div className="src-title">{titleForSource(s.source)}</div>
+                              <div className="src-title">
+                                {titleForSource(s.source)}
+                                {s.score != null && <span className="src-score">{s.score}</span>}
+                              </div>
+                              {s.heading && <div className="src-heading">{s.heading}</div>}
                               <div className="src-path">{s.source}</div>
+                              {s.content && <div className="src-snippet">{s.content}</div>}
                             </span>
                           </button>
                         ))}
                       </div>
                     )}
                     <div className="file-cta">
-                      <button className={"btn-file" + (conv.filed ? " filed" : "")} onClick={() => !conv.filed && onFile()} disabled={conv.filed}>
-                        {conv.filed ? <><Ic.check size={15} /> Filed into wiki</> : <><Ic.plus size={15} /> File into wiki</>}
+                      <button
+                        className={"btn-file" + (conv.filed ? " filed" : "")}
+                        onClick={() => { if (!conv.filed && !conv.filing && activeToolCapable) onFile(); }}
+                        disabled={conv.filed || conv.filing || !activeToolCapable}
+                      >
+                        {conv.filed ? <><Ic.check size={15} /> Filed into wiki</>
+                          : conv.filing ? <><span className="file-spin" /> Filing…</>
+                          : <><Ic.plus size={15} /> File into wiki</>}
                       </button>
-                      {!conv.filed && <span className="file-hint">Keep this answer as a permanent, linked page</span>}
+                      {!conv.filed && !conv.filing && (
+                        <span className="file-hint">
+                          {activeToolCapable
+                            ? "Keep this answer as a permanent, linked page"
+                            : "This model is chat-only — switch to a tool-capable model to file."}
+                        </span>
+                      )}
                     </div>
                   </>
                 )}
@@ -178,11 +200,14 @@ export function ChatPane({
 export function ModelPicker({
   activeId,
   onPick,
+  onDownload,
   models,
   providers,
 }: {
   activeId: string;
   onPick: (id: string) => void;
+  /** A not-yet-downloaded local model was clicked; `reachable` = the local daemon is up. */
+  onDownload: (model: Model, reachable: boolean) => void;
   models: Model[];
   providers: Provider[];
 }) {
@@ -199,6 +224,7 @@ export function ModelPicker({
     setOpen((o) => !o);
   };
   const pick = (m: Model) => { onPick(m.id); setOpen(false); };
+  const download = (m: Model, reachable: boolean) => { onDownload(m, reachable); setOpen(false); };
 
   const Mono = ({ p, dashed }: { p?: Provider; dashed?: boolean }) => (
     <span className="pmono" style={dashed || !p ? {} : { background: p.color }}>{p ? p.mono : "+"}</span>
@@ -226,32 +252,48 @@ export function ModelPicker({
             {providers.map((p) => {
               const ms = models.filter((m) => m.provider === p.id);
               if (!ms.length) return null;
-              const off = p.configured === false;
+              // Hosted (keyed) providers grey the whole group when their key is missing.
+              // Local providers (Ollama) never grey at the group level — a not-yet-pulled
+              // model is greyed individually with a Download affordance instead.
+              const groupOff = !!p.envKey && p.configured === false;
               return (
-                <div className={"mp-group" + (off ? " mp-off" : "")} key={p.id}>
+                <div className={"mp-group" + (groupOff ? " mp-off" : "")} key={p.id}>
                   <div className="mp-glabel">
                     <Mono p={p} /> {p.label}
-                    {off && <span className="mp-need">set {p.envKey ?? "API key"}</span>}
+                    {groupOff && <span className="mp-need">set {p.envKey}</span>}
                   </div>
-                  {ms.map((m) => (
-                    <button
-                      key={m.id}
-                      className="mp-item"
-                      disabled={off}
-                      title={off ? `Set ${p.envKey ?? "the API key"} to enable ${p.label}` : undefined}
-                      onClick={() => { if (!off) pick(m); }}
-                    >
-                      <span>
-                        <span className="mp-name">
-                          {m.name}
-                          {m.longContext && <span className="mp-lc">LONG-CONTEXT</span>}
-                          {m.local && <span className="mp-local">LOCAL</span>}
+                  {ms.map((m) => {
+                    const needsDownload = !!m.local && m.available === false;
+                    return (
+                      <button
+                        key={m.id}
+                        className={"mp-item" + (needsDownload ? " mp-pending" : "")}
+                        disabled={groupOff}
+                        title={
+                          groupOff ? `Set ${p.envKey} to enable ${p.label}`
+                          : needsDownload ? `${m.name} isn't downloaded yet — click for setup`
+                          : undefined
+                        }
+                        onClick={() => {
+                          if (groupOff) return;
+                          if (needsDownload) download(m, p.configured !== false);
+                          else pick(m);
+                        }}
+                      >
+                        <span>
+                          <span className="mp-name">
+                            {m.name}
+                            {m.longContext && <span className="mp-lc">LONG-CONTEXT</span>}
+                            {m.local && <span className="mp-local">LOCAL</span>}
+                            {m.tools === false && <span className="mp-chatonly">CHAT-ONLY</span>}
+                            {needsDownload && <span className="mp-download">DOWNLOAD</span>}
+                          </span>
+                          <span className="mp-ctx">{m.ctx}</span>
                         </span>
-                        <span className="mp-ctx">{m.ctx}</span>
-                      </span>
-                      {m.id === activeId && <Ic.check className="mp-check" size={16} />}
-                    </button>
-                  ))}
+                        {m.id === activeId && <Ic.check className="mp-check" size={16} />}
+                      </button>
+                    );
+                  })}
                 </div>
               );
             })}

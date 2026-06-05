@@ -77,8 +77,12 @@ export interface Model {
   longContext?: boolean;
   isDefault?: boolean;
   local?: boolean;
+  /** False ⇒ chat-only (can't drive the agent loop, so can't file/ingest). Absent ⇒ tool-capable. */
+  tools?: boolean;
   /** True when offered in the Importer's curated model selector. */
   ingest?: boolean;
+  /** Local models only: false ⇒ not yet downloaded (picker greys it with a Download tag). */
+  available?: boolean;
 }
 
 export interface HistEntry {
@@ -98,6 +102,8 @@ export interface Conversation {
   sources: { source: string; heading: string; score: number; content: string }[];
   grounded: boolean;
   done: boolean;
+  /** True while the answer is being persisted (the agent loop is running). */
+  filing: boolean;
   filed: boolean;
   error?: string;
 }

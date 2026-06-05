@@ -19,7 +19,7 @@ import { KbIndex } from "../search/bm25.js";
 import { runQuery, CANNOT_CONFIRM_MESSAGE, NOT_INDEXED_MESSAGE } from "../search/query.js";
 import { rebuildIndex } from "../search/reindex.js";
 import { ensureWorkspace, workspaceRoot } from "../workspace.js";
-import { DEFAULT_MODEL, MODELS, PROVIDERS, isConfigured } from "../model/registry.js";
+import { DEFAULT_MODEL, MODELS, PROVIDERS, probeLocal, type LocalProbe } from "../model/registry.js";
 import type {
   HistoryEntry,
   IngestResultDto,
@@ -117,18 +117,32 @@ export async function getPage(path: string): Promise<PageContent | null> {
  * never exposes the key values themselves.
  */
 export async function listProviders(): Promise<ProvidersResult> {
-  return {
-    providers: PROVIDERS.map((p) => ({
-      id: p.id,
-      label: p.label,
-      configured: isConfigured(p),
-      ...(p.envKey ? { envKey: p.envKey } : {}),
-      mono: p.mono,
-      color: p.color,
-    })),
-    models: MODELS,
-    defaultModel: DEFAULT_MODEL,
-  };
+  // Probe each keyless local provider (Ollama) once — is it up, and which models are
+  // pulled — in parallel, so the picker isn't held up. Hosted providers report from
+  // key presence alone (no network call → no false negatives on a slow link).
+  const probes = new Map<string, LocalProbe>();
+  await Promise.all(
+    PROVIDERS.filter((p) => !p.envKey && p.baseURL).map(async (p) => {
+      probes.set(p.id, await probeLocal(p));
+    }),
+  );
+
+  const providers = PROVIDERS.map((p) => ({
+    id: p.id,
+    label: p.label,
+    configured: p.envKey ? !!process.env[p.envKey] : (probes.get(p.id)?.reachable ?? false),
+    ...(p.envKey ? { envKey: p.envKey } : {}),
+    mono: p.mono,
+    color: p.color,
+  }));
+
+  // Per-model availability for local models: ready only when the daemon is up AND the
+  // model is downloaded. Hosted models leave `available` absent.
+  const models = MODELS.map((m) =>
+    m.local ? { ...m, available: probes.get(m.provider)?.ids.has(m.id) ?? false } : m,
+  );
+
+  return { providers, models, defaultModel: DEFAULT_MODEL };
 }
 
 /** Load the persisted BM25 index, rebuilding it on demand if absent. */

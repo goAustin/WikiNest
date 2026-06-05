@@ -203,12 +203,12 @@ export function IngestModal({
                           type="button"
                           className={"im-opt" + (m.id === activeId ? " on" : "")}
                           disabled={off}
-                          title={off ? `Set ${p?.envKey ?? "the API key"} to enable ${p?.label ?? m.provider}` : m.name}
+                          title={off ? (p?.envKey ? `Set ${p.envKey} to enable ${p?.label ?? m.provider}` : `${p?.label ?? m.provider} is offline — start it to enable`) : m.name}
                           onClick={() => onPick(m.id)}
                         >
                           <span className="pmono" style={!off && p ? { background: p.color } : {}}>{p?.mono ?? "+"}</span>
                           {m.name}
-                          {off && <span className="im-need">set {p?.envKey ?? "API key"}</span>}
+                          {off && <span className="im-need">{p?.envKey ? `set ${p.envKey}` : "offline"}</span>}
                         </button>
                       );
                     })}
@@ -260,6 +260,13 @@ export function IngestModal({
                   );
                 })}
               </div>
+              {result.rawPath && (
+                <button className="raw-captured" onClick={() => { nav(result.rawPath!); onClose(); }}>
+                  <Ic.file size={13} />
+                  <span>Source captured to <span className="raw-path">{result.rawPath}</span></span>
+                  <Ic.chevR style={{ marginLeft: "auto", color: "var(--ink-faint)" }} />
+                </button>
+              )}
               <div className="modal-foot">
                 <button className="btn primary" onClick={onClose}>Done</button>
               </div>
@@ -290,11 +297,18 @@ export function HistoryModal({
   items,
   onUndo,
   loading,
+  scope,
+  onScope,
+  canScopePage,
 }: {
   onClose: () => void;
   items: HistEntry[];
   onUndo: () => void;
   loading: boolean;
+  scope: "all" | "page";
+  onScope: (scope: "all" | "page") => void;
+  /** Whether a page is open to scope to (false → only "All changes" is offered). */
+  canScopePage: boolean;
 }) {
   return (
     <div className="scrim" onClick={onClose}>
@@ -307,9 +321,19 @@ export function HistoryModal({
           </div>
           <button className="icon-btn modal-x" onClick={onClose}><Ic.x size={17} /></button>
         </div>
+        {canScopePage && (
+          <div className="hist-scope">
+            <button className={"hist-pill" + (scope === "all" ? " on" : "")} onClick={() => onScope("all")}>All changes</button>
+            <button className={"hist-pill" + (scope === "page" ? " on" : "")} onClick={() => onScope("page")}>This page</button>
+          </div>
+        )}
         <div className="modal-body" style={{ maxHeight: 420, overflowY: "auto" }}>
           {loading && <div className="hist-when" style={{ padding: "8px 4px" }}>Loading…</div>}
-          {!loading && items.length === 0 && <div className="hist-when" style={{ padding: "8px 4px" }}>No history yet.</div>}
+          {!loading && items.length === 0 && (
+            <div className="hist-when" style={{ padding: "8px 4px" }}>
+              {scope === "page" ? "No changes to this page yet." : "No history yet."}
+            </div>
+          )}
           {items.map((h, i) => (
             <div key={i} className="hist-item">
               <div className="hist-rail">
@@ -321,14 +345,75 @@ export function HistoryModal({
                 <div className="hist-when">{h.when}</div>
                 <div className="hist-files">{h.files}</div>
               </div>
-              {/* Undo is only offered on the newest operation, and not on the baseline. */}
-              {i === 0 && items.length > 1 && (
+              {/* Undo reverts the newest *global* commit, so it's only offered in the
+                  all-changes view (in page scope, item 0 may not be the global HEAD). */}
+              {scope === "all" && i === 0 && items.length > 1 && (
                 <button className="hist-undo" onClick={onUndo}>
                   <Ic.undo size={13} style={{ verticalAlign: -2, marginRight: 3 }} />Undo
                 </button>
               )}
             </div>
           ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---- Download a local model (Ollama) ----
+// We never bundle or auto-install Ollama (a system app the OS install handles) nor pull
+// models for the user; this panel just shows the one-time setup. The picker polls and
+// re-enables the model automatically once it's downloaded, so no "I'm done" button.
+export function DownloadModal({
+  name,
+  modelId,
+  providerLabel,
+  reachable,
+  onClose,
+}: {
+  name: string;
+  modelId: string;
+  providerLabel: string;
+  /** Whether the local daemon is already running (so only the model pull remains). */
+  reachable: boolean;
+  onClose: () => void;
+}) {
+  return (
+    <div className="scrim" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <div className="mh-ic"><Ic.download size={19} /></div>
+          <div>
+            <div className="modal-title">Download {name}</div>
+            <div className="modal-sub">
+              {name} runs locally through {providerLabel} — an optional, free download. Set it up
+              once and it'll light up here automatically.
+            </div>
+          </div>
+          <button className="icon-btn modal-x" onClick={onClose}><Ic.x size={17} /></button>
+        </div>
+        <div className="modal-body">
+          <ol className="dl-steps">
+            {!reachable && (
+              <li>
+                <span>Install Ollama (one time):</span>
+                <a className="dl-link" href="https://ollama.com/download" target="_blank" rel="noreferrer">
+                  ollama.com/download <Ic.arrow size={13} />
+                </a>
+              </li>
+            )}
+            <li>
+              <span>{reachable ? "Ollama is running. Pull the model:" : "Then pull the model:"}</span>
+              <code className="dl-cmd">ollama pull {modelId}</code>
+            </li>
+          </ol>
+          <div className="dl-note">
+            <Ic.spark size={13} /> Leave this open — {name} becomes selectable here the moment the
+            download finishes. Nothing else to click.
+          </div>
+          <div className="modal-foot">
+            <button className="btn primary" onClick={onClose}>Done</button>
+          </div>
         </div>
       </div>
     </div>

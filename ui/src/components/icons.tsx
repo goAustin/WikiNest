@@ -45,6 +45,7 @@ export const Ic: Record<string, Icon> = {
   check: (p) => <S {...p}><path d="M5 12.5l4.5 4.5L19 7" /></S>,
   arrow: (p) => <S {...p}><path d="M5 12h14M13 6l6 6-6 6" /></S>,
   upload: (p) => <S size={26} {...p}><path d="M12 16V6M8 10l4-4 4 4" /><path d="M5 16v2a2 2 0 002 2h10a2 2 0 002-2v-2" /></S>,
+  download: (p) => <S {...p}><path d="M12 4v10M8 10l4 4 4-4" /><path d="M5 19h14" /></S>,
   link: (p) => <S {...p}><path d="M9 15l6-6" /><path d="M11 7l1-1a3.5 3.5 0 015 5l-1 1" /><path d="M13 17l-1 1a3.5 3.5 0 01-5-5l1-1" /></S>,
   chevR: (p) => <S size={13} {...p}><path d="M9 6l6 6-6 6" /></S>,
   quote: (p) => <S {...p}><path d="M7 8h4v4a4 4 0 01-4 4M14 8h4v4a4 4 0 01-4 4" /></S>,

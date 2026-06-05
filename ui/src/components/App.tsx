@@ -5,7 +5,7 @@ import React, { useState, useRef, useEffect, useCallback } from "react";
 import { Ic } from "./icons";
 import { Sidebar, Reader, PreviewCard } from "./Reader";
 import { AskBar, ChatPane } from "./Chat";
-import { IngestModal, HistoryModal, Toast } from "./Modals";
+import { IngestModal, HistoryModal, DownloadModal, Toast } from "./Modals";
 import * as api from "../api/client";
 import { mdToBlocks, parseInline, summaryOf } from "../lib/markdown";
 import type { Block, Conversation, Ctx, HistEntry, Model, PreviewEntry, Provider, ToastState } from "../types";
@@ -47,9 +47,12 @@ export function App() {
   // The Importer picks its own model (curated `ingest:true` subset), independent of the
   // chat/query model above.
   const [ingestModel, setIngestModel] = useState("");
+  // A not-yet-downloaded local model the user clicked → shows one-time setup instructions.
+  const [download, setDownload] = useState<{ name: string; modelId: string; providerLabel: string; reachable: boolean } | null>(null);
 
   const [hist, setHist] = useState<HistEntry[]>([]);
   const [histLoading, setHistLoading] = useState(false);
+  const [histScope, setHistScope] = useState<"all" | "page">("all");
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -94,6 +97,46 @@ export function App() {
       }
     })();
   }, []);
+
+  // Re-fetch the model lineup (provider keys + local-model availability). Used by the
+  // availability poll below; only touches the model/provider lists, not the selection.
+  const refreshProviders = useCallback(async () => {
+    try {
+      const caps = await api.getProviders();
+      setProviders(caps.providers);
+      setModels(caps.models);
+    } catch {
+      /* transient — keep the last good snapshot */
+    }
+  }, []);
+
+  // Auto-detect a local model finishing its download (the user just `ollama pull`ed it).
+  // Poll only while the picker / download panel is visible and something's still pending,
+  // so it stops on its own once everything local is ready (and never runs when idle).
+  const pendingLocal = models.some((m) => m.local && m.available === false);
+  useEffect(() => {
+    if (!(chatOpen || download) || !pendingLocal) return;
+    const t = setInterval(() => { void refreshProviders(); }, 5000);
+    return () => clearInterval(t);
+  }, [chatOpen, download, pendingLocal, refreshProviders]);
+
+  // When the model the user is waiting on becomes available, close the panel + confirm.
+  useEffect(() => {
+    if (download && models.some((m) => m.id === download.modelId && m.available)) {
+      const { name } = download;
+      setDownload(null);
+      setToast({ msg: `${name} is ready — select it anytime.` });
+    }
+  }, [models, download]);
+
+  const onModelDownload = useCallback((model: Model, reachable: boolean) => {
+    setDownload({
+      name: model.name,
+      modelId: model.id,
+      providerLabel: providers.find((p) => p.id === model.provider)?.label ?? model.provider,
+      reachable,
+    });
+  }, [providers]);
 
   // Initial load: catalog, then open the index (or first wiki page).
   useEffect(() => {
@@ -151,7 +194,7 @@ export function App() {
   // ---- query (streamed) ----
   const ask = useCallback((q: string) => {
     setChatOpen(true);
-    setConv({ q, modelName: modelName(activeModel), parts: [], answerText: "", sources: [], grounded: true, done: false, filed: false });
+    setConv({ q, modelName: modelName(activeModel), parts: [], answerText: "", sources: [], grounded: true, done: false, filing: false, filed: false });
     void (async () => {
       let acc = "";
       try {
@@ -175,20 +218,27 @@ export function App() {
 
   // ---- file answer ----
   const fileAnswer = useCallback(() => {
-    if (!conv || !conv.done || !conv.grounded || conv.filed) return;
+    if (!conv || !conv.done || !conv.grounded || conv.filing || conv.filed) return;
     const q = conv.q;
+    setConv((c) => (c && c.q === q ? { ...c, filing: true } : c));
     void (async () => {
       try {
-        const result = await api.fileAnswer(q, conv.answerText, { model: activeModel });
+        const result = await api.fileAnswer(q, conv.answerText, {
+          model: activeModel,
+          // Drive the busy state off real agent activity (mirrors the Importer).
+          onEvent: () => setConv((c) => (c && c.q === q ? { ...c, filing: true } : c)),
+        });
         if (!result.committed) {
+          setConv((c) => (c && c.q === q ? { ...c, filing: false } : c));
           setToast({ msg: `Not filed (${result.terminal}) — nothing added.` });
           return;
         }
         cache.current.clear();
         await loadPages();
-        setConv((c) => (c && c.q === q ? { ...c, filed: true } : c));
+        setConv((c) => (c && c.q === q ? { ...c, filing: false, filed: true } : c));
         setToast({ msg: "Filed into wiki — a new linked page", action: result.page ? "View page" : undefined, target: result.page });
       } catch (e) {
+        setConv((c) => (c && c.q === q ? { ...c, filing: false } : c));
         setToast({ msg: `Filing failed: ${(e as Error).message}` });
       }
     })();
@@ -220,22 +270,31 @@ export function App() {
   );
 
   // ---- history + undo ----
-  const openHistory = useCallback(() => {
-    setModal("history");
+  // `page` scopes the log to commits touching that path (GET /history?page=).
+  const loadHistory = useCallback(async (page?: string) => {
     setHistLoading(true);
-    void (async () => {
-      try {
-        const { commits } = await api.history();
-        setHist(commits.map((c) => ({
-          op: c.subject,
-          when: relTime(c.date),
-          files: c.touched.length ? c.touched.join(" · ") : "—",
-        })));
-      } finally {
-        setHistLoading(false);
-      }
-    })();
+    try {
+      const { commits } = await api.history(page);
+      setHist(commits.map((c) => ({
+        op: c.subject,
+        when: relTime(c.date),
+        files: c.touched.length ? c.touched.join(" · ") : "—",
+      })));
+    } finally {
+      setHistLoading(false);
+    }
   }, []);
+
+  const openHistory = useCallback(() => {
+    setHistScope("all");
+    setModal("history");
+    void loadHistory();
+  }, [loadHistory]);
+
+  const setHistoryScope = useCallback((scope: "all" | "page") => {
+    setHistScope(scope);
+    void loadHistory(scope === "page" ? view : undefined);
+  }, [loadHistory, view]);
 
   const onHistoryUndo = useCallback(() => {
     void (async () => {
@@ -307,6 +366,7 @@ export function App() {
         models={models}
         providers={providers}
         onModelChange={switchModel}
+        onModelDownload={onModelDownload}
       />
 
       {preview && (
@@ -327,7 +387,26 @@ export function App() {
           onPick={setIngestModel}
         />
       )}
-      {modal === "history" && <HistoryModal onClose={() => setModal(null)} items={hist} onUndo={onHistoryUndo} loading={histLoading} />}
+      {download && (
+        <DownloadModal
+          name={download.name}
+          modelId={download.modelId}
+          providerLabel={download.providerLabel}
+          reachable={download.reachable}
+          onClose={() => setDownload(null)}
+        />
+      )}
+      {modal === "history" && (
+        <HistoryModal
+          onClose={() => setModal(null)}
+          items={hist}
+          onUndo={onHistoryUndo}
+          loading={histLoading}
+          scope={histScope}
+          onScope={setHistoryScope}
+          canScopePage={!!view}
+        />
+      )}
 
       {toast && (
         <Toast

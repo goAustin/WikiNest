@@ -130,3 +130,45 @@ export function apiKeyFor(spec: ProviderSpec): string | undefined {
 export function isConfigured(spec: ProviderSpec): boolean {
   return !spec.envKey || !!process.env[spec.envKey];
 }
+
+/** How long to wait for a keyless local provider (e.g. Ollama) to answer a
+ *  reachability probe before treating it as offline. */
+const PROBE_TIMEOUT_MS = 1500;
+
+/** A keyless local provider's live state: is the daemon up, and which models are pulled. */
+export interface LocalProbe {
+  /** The daemon answered (e.g. Ollama is installed and running). */
+  reachable: boolean;
+  /** Model ids currently pulled and ready to serve (empty when unreachable). */
+  ids: Set<string>;
+}
+
+/**
+ * Probe a keyless local provider (Ollama) via its OpenAI-compatible `/models`
+ * endpoint with a short timeout. A key is the readiness signal for hosted providers,
+ * but a local one can't be judged that way — an absent daemon is just a refused
+ * connection, and an installed-but-empty daemon serves no models. So we report both
+ * "is it up" and "which models are downloaded", letting the picker grey a specific
+ * not-yet-pulled model with a Download affordance. Network-only — never reads any
+ * shell or env config file.
+ */
+export async function probeLocal(spec: ProviderSpec): Promise<LocalProbe> {
+  const offline: LocalProbe = { reachable: false, ids: new Set() };
+  if (!spec.baseURL) return offline;
+  const url = `${spec.baseURL.replace(/\/$/, "")}/models`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return offline;
+    const body = (await res.json()) as { data?: Array<{ id?: unknown }> };
+    const ids = new Set(
+      (body.data ?? []).map((m) => m.id).filter((x): x is string => typeof x === "string"),
+    );
+    return { reachable: true, ids };
+  } catch {
+    return offline; // connection refused / DNS / timeout ⇒ not running
+  } finally {
+    clearTimeout(timer);
+  }
+}

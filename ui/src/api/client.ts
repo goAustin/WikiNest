@@ -62,7 +62,11 @@ export interface ModelInfo {
   longContext?: boolean;
   isDefault?: boolean;
   local?: boolean;
+  /** False ⇒ chat-only (can't drive the agent loop). Absent ⇒ tool-capable. */
+  tools?: boolean;
   ingest?: boolean;
+  /** Local models only: false ⇒ not yet downloaded (picker greys it with Download). */
+  available?: boolean;
 }
 export interface ProvidersResult {
   providers: ProviderInfo[];

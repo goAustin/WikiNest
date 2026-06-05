@@ -103,6 +103,12 @@ export interface ModelInfo {
   tools?: boolean;
   /** True when offered in the Importer's curated model selector. */
   ingest?: boolean;
+  /**
+   * For local models only: whether the model is downloaded and ready to select right
+   * now (the local daemon is up AND this model is pulled). False ⇒ the picker greys it
+   * with a Download affordance. Absent for hosted models (governed by provider key).
+   */
+  available?: boolean;
 }
 
 /** Capability snapshot for the model picker (GET /api/providers). */
