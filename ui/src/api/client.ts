@@ -62,6 +62,7 @@ export interface ModelInfo {
   longContext?: boolean;
   isDefault?: boolean;
   local?: boolean;
+  ingest?: boolean;
 }
 export interface ProvidersResult {
   providers: ProviderInfo[];

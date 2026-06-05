@@ -30,6 +30,12 @@ export interface OpenAICompatibleOptions {
   label?: string;
   /** Env var name that supplies the key, for a clearer "not set" message. */
   envKey?: string;
+  /**
+   * Extra fields merged into every request body. Provider-neutral escape hatch for
+   * non-standard params (e.g. local Ollama's `num_ctx`); ignored by providers that
+   * don't recognize them. Keeps this adapter from learning any one provider's quirks.
+   */
+  extraBody?: Record<string, unknown>;
 }
 
 export class OpenAICompatibleProvider implements ModelProvider {
@@ -37,6 +43,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
   private readonly baseURL: string;
   private readonly model: string;
   private readonly label: string;
+  private readonly extraBody: Record<string, unknown>;
 
   constructor(opts: OpenAICompatibleOptions) {
     this.apiKey = opts.apiKey;
@@ -44,6 +51,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
     this.baseURL = opts.baseURL.replace(/\/$/, "");
     this.model = opts.model ?? "";
     this.label = opts.label ?? "OpenAI-compatible";
+    this.extraBody = opts.extraBody ?? {};
     // Keyless providers (e.g. local Ollama) are allowed; only complain if an
     // env var was expected but is empty.
     if (opts.envKey && !this.apiKey) {
@@ -58,6 +66,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
     if (!model) throw new Error(`No model id given for ${this.label}.`);
 
     const body: Record<string, unknown> = {
+      ...this.extraBody, // provider-neutral extras (e.g. Ollama num_ctx); explicit fields below win
       model,
       max_tokens: opts.maxTokens ?? DEFAULT_MAX_TOKENS,
       stream: true,

@@ -44,6 +44,9 @@ export function App() {
   const [models, setModels] = useState<Model[]>([]);
   const [providers, setProviders] = useState<Provider[]>([]);
   const [activeModel, setActiveModel] = useState("");
+  // The Importer picks its own model (curated `ingest:true` subset), independent of the
+  // chat/query model above.
+  const [ingestModel, setIngestModel] = useState("");
 
   const [hist, setHist] = useState<HistEntry[]>([]);
   const [histLoading, setHistLoading] = useState(false);
@@ -82,6 +85,10 @@ export function App() {
         setProviders(caps.providers);
         setModels(caps.models);
         setActiveModel((cur) => cur || caps.defaultModel);
+        // Default the Importer to its first eligible model, preferring one whose key is set.
+        const ing = caps.models.filter((m) => m.ingest);
+        const prefer = ing.find((m) => caps.providers.find((p) => p.id === m.provider)?.configured) ?? ing[0];
+        setIngestModel((cur) => cur || prefer?.id || "");
       } catch {
         /* picker stays empty if the capability endpoint is unreachable */
       }
@@ -199,7 +206,7 @@ export function App() {
       opts?: { signal?: AbortSignal; onEvent?: (event: unknown) => void },
     ): Promise<api.IngestResultDto> => {
       const result = await api.ingest(source, {
-        model: activeModel,
+        model: ingestModel,
         signal: opts?.signal,
         onEvent: opts?.onEvent,
       });
@@ -209,7 +216,7 @@ export function App() {
       }
       return result;
     },
-    [loadPages, activeModel],
+    [loadPages, ingestModel],
   );
 
   // ---- history + undo ----
@@ -308,7 +315,18 @@ export function App() {
         </div>
       )}
 
-      {modal === "ingest" && <IngestModal onClose={() => setModal(null)} runIngest={runIngest} nav={nav} knownPaths={knownPaths()} />}
+      {modal === "ingest" && (
+        <IngestModal
+          onClose={() => setModal(null)}
+          runIngest={runIngest}
+          nav={nav}
+          knownPaths={knownPaths()}
+          models={models.filter((m) => m.ingest)}
+          providers={providers}
+          activeId={ingestModel}
+          onPick={setIngestModel}
+        />
+      )}
       {modal === "history" && <HistoryModal onClose={() => setModal(null)} items={hist} onUndo={onHistoryUndo} loading={histLoading} />}
 
       {toast && (

@@ -77,6 +77,8 @@ export interface Model {
   longContext?: boolean;
   isDefault?: boolean;
   local?: boolean;
+  /** True when offered in the Importer's curated model selector. */
+  ingest?: boolean;
 }
 
 export interface HistEntry {

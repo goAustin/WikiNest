@@ -11,6 +11,7 @@ import { resolveInRoot } from "../agent/tools/paths.js";
 import type { ToolContext } from "../agent/tools/types.js";
 import { commitOperation, restorePaths, type WikiRepo } from "../git/repo.js";
 import { getProvider } from "../model/index.js";
+import { modelById } from "../model/registry.js";
 import { rebuildIndex } from "../search/reindex.js";
 
 // Generous caps: ARCHITECTURE anticipates 10–15-file ingests, ~25–30 tool calls with
@@ -44,6 +45,17 @@ export interface RunOperationArgs {
 
 export async function runOperation(args: RunOperationArgs): Promise<OperationResult> {
   const { repo, ctx, systemPrompt, seedMessages, commitMessage, onEvent, signal, model } = args;
+
+  // Fail fast on a model that can't drive tools. Otherwise such a model would run the
+  // loop, never call a tool, stop at `end_turn`, and commit an empty no-op — a silent
+  // wrong result. A clear throw surfaces via the callers' try/catch → SSE error.
+  if (model && modelById(model)?.tools === false) {
+    throw new Error(
+      `Model "${model}" does not support tool use — choose a tool-capable model ` +
+        `for ingest/file-answer (the cloud default, or a local model registered ` +
+        `tools:true — see docs/ollama-local-models.md).`,
+    );
+  }
 
   const provider = getProvider(model);
   const registry = new ToolRegistry();

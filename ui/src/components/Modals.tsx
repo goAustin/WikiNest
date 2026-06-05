@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from "react";
 import { Ic } from "./icons";
 import { uploadFile } from "../api/client";
 import type { IngestResultDto } from "../api/client";
-import type { HistEntry } from "../types";
+import type { HistEntry, Model, Provider } from "../types";
 
 // ---- Ingest: source -> integrate -> touched pages ----
 // Three ways in, all funnelling to the core's ingest (URL or local PATH): paste/drop a
@@ -16,6 +16,10 @@ export function IngestModal({
   runIngest,
   nav,
   knownPaths,
+  models,
+  providers,
+  activeId,
+  onPick,
 }: {
   onClose: () => void;
   runIngest: (
@@ -24,6 +28,12 @@ export function IngestModal({
   ) => Promise<IngestResultDto>;
   nav: (path: string) => void;
   knownPaths: Set<string>;
+  /** Curated importer-eligible models (registry `ingest:true`). */
+  models: Model[];
+  providers: Provider[];
+  /** Currently selected importer model id. */
+  activeId: string;
+  onPick: (id: string) => void;
 }) {
   const [phase, setPhase] = useState<"drop" | "working" | "done" | "error">("drop");
   const [hot, setHot] = useState(false);
@@ -178,6 +188,33 @@ export function IngestModal({
                   <Ic.arrow size={16} />
                 </button>
               </div>
+
+              {/* Importer's own model selector — curated subset (registry `ingest:true`). */}
+              {models.length > 0 && (
+                <div className="ingest-model">
+                  <span className="im-label">Model</span>
+                  <div className="im-opts">
+                    {models.map((m) => {
+                      const p = providers.find((pp) => pp.id === m.provider);
+                      const off = p?.configured === false;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          className={"im-opt" + (m.id === activeId ? " on" : "")}
+                          disabled={off}
+                          title={off ? `Set ${p?.envKey ?? "the API key"} to enable ${p?.label ?? m.provider}` : m.name}
+                          onClick={() => onPick(m.id)}
+                        >
+                          <span className="pmono" style={!off && p ? { background: p.color } : {}}>{p?.mono ?? "+"}</span>
+                          {m.name}
+                          {off && <span className="im-need">set {p?.envKey ?? "API key"}</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </>
           )}
 

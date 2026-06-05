@@ -99,6 +99,10 @@ export interface ModelInfo {
   longContext?: boolean;
   isDefault?: boolean;
   local?: boolean;
+  /** False when the model can't drive tools (chat-only). Absent ⇒ tool-capable. */
+  tools?: boolean;
+  /** True when offered in the Importer's curated model selector. */
+  ingest?: boolean;
 }
 
 /** Capability snapshot for the model picker (GET /api/providers). */

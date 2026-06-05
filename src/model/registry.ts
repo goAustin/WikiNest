@@ -39,6 +39,27 @@ export interface ModelSpec {
   longContext?: boolean;
   isDefault?: boolean;
   local?: boolean;
+  /**
+   * Whether this model can drive the agent loop (tool calls). Absent ⇒ capable
+   * (`tools !== false`) — every hosted model supports tools, so only local models
+   * whose tool-calling is unreliable need an explicit `tools: false`. The two
+   * mutating ops (ingest/file-answer) refuse a non-tool model; see runOperation.ts.
+   */
+  tools?: boolean;
+  /**
+   * Desired context window, for local (Ollama) models that otherwise default to
+   * ~4k and silently truncate. The authoritative way to set this is a Modelfile
+   * (`PARAMETER num_ctx`); this is forwarded in the request body too as a harmless
+   * belt-and-suspenders (ignored by providers that don't accept it).
+   */
+  numCtx?: number;
+  /**
+   * Offered in the Importer's own model selector (the agentic ingest / file-answer
+   * ops), a curated subset of the full lineup. Keep to tool-capable models suited to
+   * multi-step ingest. The chat/query picker still shows every model; only the
+   * importer filters to `ingest:true`.
+   */
+  ingest?: boolean;
 }
 
 // NOTE: base URLs and model ids below are the vendors' documented defaults at time
@@ -52,6 +73,10 @@ export const PROVIDERS: ProviderSpec[] = [
   { id: "deepseek", label: "DeepSeek", kind: "openai", envKey: "DEEPSEEK_API_KEY", baseURL: "https://api.deepseek.com", mono: "D", color: "#4f6bed" },
   { id: "minimax", label: "MiniMax", kind: "openai", envKey: "MINIMAX_API_KEY", baseURL: "https://api.minimax.io/v1", mono: "M", color: "#d05fa0" },
   { id: "glm", label: "GLM (Zhipu)", kind: "openai", envKey: "GLM_API_KEY", baseURL: "https://open.bigmodel.cn/api/paas/v4", mono: "Z", color: "#2f7d8a" },
+  // Local Ollama: keyless (no envKey), so it reports configured:true whenever the
+  // daemon is up. Default port 11434; the `/v1` suffix is Ollama's OpenAI-compatible
+  // endpoint. Override the host with OLLAMA_BASE_URL if you run it elsewhere.
+  { id: "ollama", label: "Ollama (local)", kind: "openai", baseURL: process.env.OLLAMA_BASE_URL ?? "http://localhost:11434/v1", mono: "L", color: "#7c6cd0" },
 ];
 
 export const MODELS: ModelSpec[] = [
@@ -59,11 +84,20 @@ export const MODELS: ModelSpec[] = [
   { id: "claude-opus-4-1", name: "Claude Opus 4.1", provider: "anthropic", ctx: "200K context" },
   { id: "gpt-4o", name: "GPT-4o", provider: "openai", ctx: "128K context" },
   { id: "gpt-4o-mini", name: "GPT-4o mini", provider: "openai", ctx: "128K context" },
+  // Cost-effective, tool-capable — the OpenAI option offered in the Importer (§ingest).
+  { id: "gpt-5-mini", name: "GPT-5 mini", provider: "openai", ctx: "400K context", longContext: true, ingest: true },
   { id: "deepseek-chat", name: "DeepSeek-V3", provider: "deepseek", ctx: "64K context" },
   { id: "deepseek-reasoner", name: "DeepSeek-R1", provider: "deepseek", ctx: "64K context" },
-  { id: "MiniMax-Text-01", name: "MiniMax-Text-01", provider: "minimax", ctx: "1M context", longContext: true },
+  // MiniMax M3 — native function calling, 1M context — the other Importer option.
+  { id: "MiniMax-M3", name: "MiniMax M3", provider: "minimax", ctx: "1M context", longContext: true, ingest: true },
   { id: "glm-4.6", name: "GLM-4.6", provider: "glm", ctx: "200K context", longContext: true },
   { id: "glm-4-flash", name: "GLM-4-Flash", provider: "glm", ctx: "128K context" },
+  // Local model served by Ollama, for chat/Q&A only. `id` must match the Ollama tag
+  // exactly (`ollama list`). tools:false routes the agentic ops (ingest/file-answer)
+  // away from it — local tool-calling was too slow/weak for real use, so those default
+  // to the cloud model. To run ingest locally too, register a tool-capable local model
+  // with tools:true + numCtx — see docs/ollama-local-models.md.
+  { id: "gemma4:latest", name: "Gemma 4 (local chat)", provider: "ollama", ctx: "8K context", local: true, tools: false },
 ];
 
 export const DEFAULT_MODEL: string = MODELS.find((m) => m.isDefault)?.id ?? MODELS[0].id;
