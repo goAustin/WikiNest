@@ -132,13 +132,17 @@ async function postSse(
 }
 
 // ---- the §4 contract ----
+// Every vault-scoped call carries a `topic` (the active workspace). Absent ⇒ the
+// server's built-in `default` vault, so non-UI callers keep working.
 
-export function listPages(): Promise<{ pages: PageSummary[] }> {
-  return getJson("/pages");
+const DEFAULT_TOPIC = "default";
+
+export function listPages(topic: string = DEFAULT_TOPIC): Promise<{ pages: PageSummary[] }> {
+  return getJson(`/pages?topic=${encodeURIComponent(topic)}`);
 }
 
-export function getPage(path: string): Promise<PageContent> {
-  return getJson(`/page?path=${encodeURIComponent(path)}`);
+export function getPage(path: string, topic: string = DEFAULT_TOPIC): Promise<PageContent> {
+  return getJson(`/page?path=${encodeURIComponent(path)}&topic=${encodeURIComponent(topic)}`);
 }
 
 /** The model-picker capability snapshot: providers (+ configured), models, default. */
@@ -146,12 +150,18 @@ export function getProviders(): Promise<ProvidersResult> {
   return getJson("/providers");
 }
 
-export function history(page?: string): Promise<{ commits: HistoryEntry[] }> {
-  return getJson(page ? `/history?page=${encodeURIComponent(page)}` : "/history");
+export function history(page?: string, topic: string = DEFAULT_TOPIC): Promise<{ commits: HistoryEntry[] }> {
+  const params = new URLSearchParams({ topic });
+  if (page) params.set("page", page);
+  return getJson(`/history?${params.toString()}`);
 }
 
-export async function undo(): Promise<{ undone: { oid: string; subject: string; touched: string[] } | null }> {
-  const res = await fetch(`${API}/undo`, { method: "POST" });
+export async function undo(topic: string = DEFAULT_TOPIC): Promise<{ undone: { oid: string; subject: string; touched: string[] } | null }> {
+  const res = await fetch(`${API}/undo`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ topic }),
+  });
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
   return res.json();
 }
@@ -159,9 +169,9 @@ export async function undo(): Promise<{ undone: { oid: string; subject: string; 
 /** Stream a grounded answer. `onDelta` receives answer text as it arrives. */
 export function query(
   question: string,
-  opts: { model?: string; onDelta?: (text: string) => void; signal?: AbortSignal } = {},
+  opts: { model?: string; topic?: string; onDelta?: (text: string) => void; signal?: AbortSignal } = {},
 ): Promise<QueryResult> {
-  return postSse("/query", { question, model: opts.model }, (e) => {
+  return postSse("/query", { question, model: opts.model, topic: opts.topic ?? DEFAULT_TOPIC }, (e) => {
     if (e.kind === "delta") opts.onDelta?.(e.text);
   }, opts.signal) as Promise<QueryResult>;
 }
@@ -183,9 +193,9 @@ export async function uploadFile(file: File, signal?: AbortSignal): Promise<Uplo
 /** Ingest a source (local path or http(s) URL). `onEvent` receives agent-loop events. */
 export function ingest(
   source: string,
-  opts: { model?: string; onEvent?: (event: unknown) => void; signal?: AbortSignal } = {},
+  opts: { model?: string; topic?: string; onEvent?: (event: unknown) => void; signal?: AbortSignal } = {},
 ): Promise<IngestResultDto> {
-  return postSse("/ingest", { source, model: opts.model }, (e) => {
+  return postSse("/ingest", { source, model: opts.model, topic: opts.topic ?? DEFAULT_TOPIC }, (e) => {
     if (e.kind === "event") opts.onEvent?.(e.event);
   }, opts.signal) as Promise<IngestResultDto>;
 }
@@ -194,9 +204,9 @@ export function ingest(
 export function fileAnswer(
   question: string,
   answer: string,
-  opts: { model?: string; onEvent?: (event: unknown) => void; signal?: AbortSignal } = {},
+  opts: { model?: string; topic?: string; onEvent?: (event: unknown) => void; signal?: AbortSignal } = {},
 ): Promise<MutationResult> {
-  return postSse("/file-answer", { question, answer, model: opts.model }, (e) => {
+  return postSse("/file-answer", { question, answer, model: opts.model, topic: opts.topic ?? DEFAULT_TOPIC }, (e) => {
     if (e.kind === "event") opts.onEvent?.(e.event);
   }, opts.signal) as Promise<MutationResult>;
 }

@@ -3,6 +3,7 @@
    reading sheet renders blocks produced from a page's real markdown. */
 import React, { useState, useRef, useEffect } from "react";
 import { Ic, type Icon } from "./icons";
+import { TopicSwitcher, type Topic } from "./TopicSwitcher";
 import type { PageSummary } from "../api/client";
 import type { Block as BlockT, Ctx, InlineContent, PreviewEntry } from "../types";
 
@@ -113,12 +114,32 @@ export function Sidebar({
   nav,
   onIngest,
   onHistory,
+  topics,
+  activeTopicId,
+  activePages,
+  activeSources,
+  emptyTopic,
+  onSwitchTopic,
+  onRenameTopic,
+  onAddTopic,
+  onSetTopicColor,
 }: {
   pages: PageSummary[];
   current: string;
   nav: (path: string) => void;
   onIngest: () => void;
   onHistory: () => void;
+  topics: Topic[];
+  activeTopicId: string;
+  /** Live page/source counts for the active topic. */
+  activePages: number;
+  activeSources: number;
+  /** Active topic has no pages yet (only shows during the brief boot/empty window). */
+  emptyTopic: boolean;
+  onSwitchTopic: (id: string) => void;
+  onRenameTopic: (id: string, name: string) => void;
+  onAddTopic: (name: string) => void;
+  onSetTopicColor: (id: string, color: string) => void;
 }) {
   const [q, setQ] = useState("");
   const needle = q.trim().toLowerCase();
@@ -143,29 +164,48 @@ export function Sidebar({
         <div className="brand-mark">W</div>
         <div className="brand-name">LLM-Wiki<small>personal</small></div>
       </div>
+      <TopicSwitcher
+        topics={topics}
+        activeId={activeTopicId}
+        activePages={activePages}
+        activeSources={activeSources}
+        onSwitch={onSwitchTopic}
+        onRename={onRenameTopic}
+        onAdd={onAddTopic}
+        onSetColor={onSetTopicColor}
+      />
       <div className="side-search">
         <Ic.search />
-        <input placeholder="Search pages & sources…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input placeholder="Search this topic…" value={q} onChange={(e) => setQ(e.target.value)} disabled={emptyTopic} />
       </div>
       <div className="side-scroll">
-        {index && match(index) && (
-          <div className="side-group">{item(index)}</div>
-        )}
-        {GROUPS.map((g) => {
-          const rows = pages.filter((p) => g.kinds.includes(p.kind) && match(p));
-          if (!rows.length) return null;
-          return (
-            <div className="side-group" key={g.label}>
-              <div className="side-label">{g.label}</div>
-              <div className="side-sub">{rows.map(item)}</div>
-            </div>
-          );
-        })}
-        {sources.length > 0 && (
-          <div className="side-group">
-            <div className="side-label">Sources <span style={{ color: "var(--ink-faint)", fontWeight: 500 }}>· raw</span></div>
-            <div className="side-sub">{sources.map(item)}</div>
+        {emptyTopic ? (
+          <div className="side-empty">
+            <Ic.layers className="ic" size={26} />
+            <div>This topic is empty.<br />Add a source or ask a question to begin.</div>
           </div>
+        ) : (
+          <>
+            {index && match(index) && (
+              <div className="side-group">{item(index)}</div>
+            )}
+            {GROUPS.map((g) => {
+              const rows = pages.filter((p) => g.kinds.includes(p.kind) && match(p));
+              if (!rows.length) return null;
+              return (
+                <div className="side-group" key={g.label}>
+                  <div className="side-label">{g.label}</div>
+                  <div className="side-sub">{rows.map(item)}</div>
+                </div>
+              );
+            })}
+            {sources.length > 0 && (
+              <div className="side-group">
+                <div className="side-label">Sources <span style={{ color: "var(--ink-faint)", fontWeight: 500 }}>· raw</span></div>
+                <div className="side-sub">{sources.map(item)}</div>
+              </div>
+            )}
+          </>
         )}
       </div>
       <div className="side-foot">
@@ -237,12 +277,17 @@ export function Reader({
   ctx,
   scrollRef,
   loading,
+  emptyTopic,
+  topicName,
 }: {
   page: { title: string; kind: string; path: string } | null;
   blocks: BlockT[];
   ctx: Ctx;
   scrollRef: React.RefObject<HTMLDivElement>;
   loading: boolean;
+  /** Active topic is a client-side workspace with no backend content yet. */
+  emptyTopic?: boolean;
+  topicName?: string;
 }) {
   // citation numbering local to the page
   const citeOrder: string[] = [];
@@ -251,6 +296,23 @@ export function Reader({
     if (!citeOrder.includes(file)) citeOrder.push(file);
     return citeOrder.indexOf(file) + 1;
   };
+
+  if (emptyTopic) {
+    return (
+      <div className="reader-scroll" ref={scrollRef}>
+        <article className="reader">
+          <div className="reader-empty">
+            <Ic.layers className="ic" size={34} />
+            <h2>{topicName ?? "This topic"} is empty</h2>
+            <p>
+              Drop in a source or ask a question and this workspace will fill up —
+              kept separate from your other topics.
+            </p>
+          </div>
+        </article>
+      </div>
+    );
+  }
 
   if (!page) {
     return (

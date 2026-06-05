@@ -60,6 +60,11 @@ function str(v: unknown): string | undefined {
   return typeof v === "string" && v.trim() ? v.trim() : undefined;
 }
 
+/** Which topic (workspace) a request targets; absent ⇒ the built-in `default` vault. */
+function topicOf(v: unknown): string {
+  return str(v) ?? "default";
+}
+
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? "/", "http://localhost");
   const path = url.pathname;
@@ -77,12 +82,12 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 
   // ---- read paths (JSON) ----
   if (method === "GET" && path === "/api/pages") {
-    return send(res, 200, await core.listPages());
+    return send(res, 200, await core.listPages(topicOf(url.searchParams.get("topic"))));
   }
   if (method === "GET" && path === "/api/page") {
     const p = str(url.searchParams.get("path"));
     if (!p) return send(res, 400, { error: "missing ?path" });
-    const page = await core.getPage(p);
+    const page = await core.getPage(topicOf(url.searchParams.get("topic")), p);
     return page ? send(res, 200, page) : send(res, 404, { error: "not found" });
   }
   if (method === "GET" && path === "/api/providers") {
@@ -90,10 +95,11 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
   if (method === "GET" && path === "/api/history") {
     const page = str(url.searchParams.get("page"));
-    return send(res, 200, { commits: await core.history(page) });
+    return send(res, 200, { commits: await core.history(topicOf(url.searchParams.get("topic")), page) });
   }
   if (method === "POST" && path === "/api/undo") {
-    return send(res, 200, await core.undo());
+    const body = await readJson(req);
+    return send(res, 200, await core.undo(topicOf(body.topic)));
   }
 
   // Stage uploaded file bytes (drag/drop or picker) to a temp path, then the client
@@ -114,7 +120,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     req.on("close", () => controller.abort()); // browser navigated away → stop the model
     const { emit, close } = openSse(res);
     try {
-      const result = await core.query(question, {
+      const result = await core.query(topicOf(body.topic), question, {
         model: str(body.model),
         signal: controller.signal,
         onDelta: (text) => emit({ kind: "delta", text }),
@@ -138,7 +144,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
           emit({ kind: "error", message: "missing source" });
           return close();
         }
-        const result = await core.ingest(source, {
+        const result = await core.ingest(topicOf(body.topic), source, {
           signal: controller.signal,
           model: str(body.model),
           onEvent: (event) => emit({ kind: "event", event }),
@@ -151,7 +157,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
           emit({ kind: "error", message: "missing question or answer" });
           return close();
         }
-        const result = await core.fileAnswer(question, answer, {
+        const result = await core.fileAnswer(topicOf(body.topic), question, answer, {
           signal: controller.signal,
           model: str(body.model),
           onEvent: (event) => emit({ kind: "event", event }),

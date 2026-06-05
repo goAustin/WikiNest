@@ -18,7 +18,7 @@ import { fileAnswer as fileAnswerOp } from "../ops/fileAnswer.js";
 import { KbIndex } from "../search/bm25.js";
 import { runQuery, CANNOT_CONFIRM_MESSAGE, NOT_INDEXED_MESSAGE } from "../search/query.js";
 import { rebuildIndex } from "../search/reindex.js";
-import { ensureWorkspace, workspaceRoot } from "../workspace.js";
+import { DEFAULT_TOPIC, ensureTopicVault } from "../workspace.js";
 import { DEFAULT_MODEL, MODELS, PROVIDERS, probeLocal, type LocalProbe } from "../model/registry.js";
 import type {
   HistoryEntry,
@@ -35,10 +35,6 @@ import type {
 } from "./types.js";
 
 const MD = /\.md$/i;
-
-function root(): string {
-  return workspaceRoot();
-}
 
 /** First `# Heading` text, else the filename without extension. */
 function titleOf(rel: string, markdown: string): string {
@@ -79,8 +75,8 @@ async function walkMarkdown(base: string, dir: string, out: string[]): Promise<v
 }
 
 /** Catalog of every wiki page and raw source, for the browser. Reads no model. */
-export async function listPages(): Promise<{ pages: PageSummary[] }> {
-  const dir = await ensureWorkspace(root());
+export async function listPages(topicId: string = DEFAULT_TOPIC): Promise<{ pages: PageSummary[] }> {
+  const dir = await ensureTopicVault(topicId);
   const rels: string[] = [];
   await walkMarkdown(dir, "wiki", rels);
   await walkMarkdown(dir, "raw", rels);
@@ -95,8 +91,8 @@ export async function listPages(): Promise<{ pages: PageSummary[] }> {
 }
 
 /** A single page's content, or `null` if it does not exist / escapes the vault. */
-export async function getPage(path: string): Promise<PageContent | null> {
-  const dir = await ensureWorkspace(root());
+export async function getPage(topicId: string, path: string): Promise<PageContent | null> {
+  const dir = await ensureTopicVault(topicId);
   // Contain the read to the vault; reject traversal.
   const abs = join(dir, path);
   if (relative(dir, abs).startsWith("..")) return null;
@@ -164,8 +160,8 @@ export interface QueryOpts {
  * Answer `question` from the wiki. Read-only: never mutates the vault. `grounded`
  * is false for the two short-circuits (not-indexed / refusal), true otherwise.
  */
-export async function query(question: string, opts: QueryOpts = {}): Promise<QueryResult> {
-  const dir = await ensureWorkspace(root());
+export async function query(topicId: string, question: string, opts: QueryOpts = {}): Promise<QueryResult> {
+  const dir = await ensureTopicVault(topicId);
   const index = await loadIndex(dir);
   const { answer, sources } = await runQuery(index, question, {
     onDelta: opts.onDelta,
@@ -203,8 +199,9 @@ export interface IngestOpts {
 }
 
 /** Ingest a local `.md`/`.txt` path or http(s) URL as one reversible operation. */
-export async function ingest(source: string, opts: IngestOpts): Promise<IngestResultDto> {
-  const r = await ingestOp({ source, onEvent: opts.onEvent, signal: opts.signal, model: opts.model });
+export async function ingest(topicId: string, source: string, opts: IngestOpts): Promise<IngestResultDto> {
+  const workspaceRoot = await ensureTopicVault(topicId);
+  const r = await ingestOp({ source, workspaceRoot, onEvent: opts.onEvent, signal: opts.signal, model: opts.model });
   return {
     committed: r.committed,
     oid: r.oid,
@@ -223,13 +220,16 @@ export interface FileAnswerOpts {
 
 /** Persist an approved answer as a durable, linked page (reuses the ingest write path). */
 export async function fileAnswer(
+  topicId: string,
   question: string,
   answer: string,
   opts: FileAnswerOpts,
 ): Promise<MutationResult> {
+  const workspaceRoot = await ensureTopicVault(topicId);
   const r = await fileAnswerOp({
     question,
     answer,
+    workspaceRoot,
     onEvent: opts.onEvent,
     signal: opts.signal,
     model: opts.model,
@@ -244,15 +244,15 @@ export async function fileAnswer(
 }
 
 /** Revert the last operation (git-backed) and refresh the search index. */
-export async function undo(): Promise<UndoResult> {
-  const repo = await ensureRepo(root());
+export async function undo(topicId: string = DEFAULT_TOPIC): Promise<UndoResult> {
+  const repo = await ensureRepo(await ensureTopicVault(topicId));
   const undone = await undoLast(repo);
   if (undone) await rebuildIndex(repo.dir); // keep queries consistent with the reverted tree
   return { undone };
 }
 
 /** Operation history — whole-vault, or scoped to a single page. Newest first. */
-export async function history(page?: string): Promise<HistoryEntry[]> {
-  const repo = await ensureRepo(root());
+export async function history(topicId: string, page?: string): Promise<HistoryEntry[]> {
+  const repo = await ensureRepo(await ensureTopicVault(topicId));
   return gitHistory(repo, page);
 }

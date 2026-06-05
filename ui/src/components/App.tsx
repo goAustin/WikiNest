@@ -4,6 +4,7 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { Ic } from "./icons";
 import { Sidebar, Reader, PreviewCard } from "./Reader";
+import { useTopics } from "./TopicSwitcher";
 import { AskBar, ChatPane } from "./Chat";
 import { IngestModal, HistoryModal, DownloadModal, Toast } from "./Modals";
 import * as api from "../api/client";
@@ -54,6 +55,13 @@ export function App() {
   const [histLoading, setHistLoading] = useState(false);
   const [histScope, setHistScope] = useState<"all" | "page">("all");
 
+  // Topics (workspaces): each is its own backend vault (own pages/git/index). Metadata
+  // is client-side (localStorage); the vault is auto-provisioned server-side on first use.
+  const topics = useTopics();
+  const topicId = topics.activeId;
+  // Becomes true after the first catalog load, so the empty-state doesn't flash on boot.
+  const [pagesLoaded, setPagesLoaded] = useState(false);
+
   const scrollRef = useRef<HTMLDivElement>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // Cache of fetched page bodies (also feeds the hover-preview summary).
@@ -63,22 +71,23 @@ export function App() {
   const knownPaths = () => new Set(pages.map((p) => p.path));
 
   const loadPages = useCallback(async (): Promise<api.PageSummary[]> => {
-    const { pages: list } = await api.listPages();
+    const { pages: list } = await api.listPages(topicId);
     setPages(list);
+    setPagesLoaded(true);
     return list;
-  }, []);
+  }, [topicId]);
 
   const fetchPage = useCallback(async (path: string): Promise<api.PageContent | null> => {
     const hit = cache.current.get(path);
     if (hit) return hit;
     try {
-      const page = await api.getPage(path);
+      const page = await api.getPage(path, topicId);
       cache.current.set(path, page);
       return page;
     } catch {
       return null;
     }
-  }, []);
+  }, [topicId]);
 
   // Load the model lineup + key-configuration status for the picker (§3.3).
   useEffect(() => {
@@ -138,12 +147,15 @@ export function App() {
     });
   }, [providers]);
 
-  // Initial load: catalog, then open the index (or first wiki page).
+  // Initial load + reload on topic switch (loadPages is keyed by topicId). Page bodies
+  // are cached by path, which collides across topics (every vault has wiki/index.md), so
+  // clear the cache and reopen the new topic's index.
   useEffect(() => {
     void (async () => {
+      cache.current.clear();
       const list = await loadPages();
       const home = list.find((p) => p.kind === "index") ?? list.find((p) => p.group === "wiki") ?? list[0];
-      if (home) setView(home.path);
+      setView(home ? home.path : "");
     })();
   }, [loadPages]);
 
@@ -200,6 +212,7 @@ export function App() {
       try {
         const result = await api.query(q, {
           model: activeModel,
+          topic: topicId,
           onDelta: (t) => {
             acc += t;
             setConv((c) => (c && c.q === q ? { ...c, parts: parseInline(acc) } : c));
@@ -214,7 +227,7 @@ export function App() {
         setConv((c) => (c && c.q === q ? { ...c, done: true, error: (e as Error).message } : c));
       }
     })();
-  }, [activeModel]);
+  }, [activeModel, topicId]);
 
   // ---- file answer ----
   const fileAnswer = useCallback(() => {
@@ -225,6 +238,7 @@ export function App() {
       try {
         const result = await api.fileAnswer(q, conv.answerText, {
           model: activeModel,
+          topic: topicId,
           // Drive the busy state off real agent activity (mirrors the Importer).
           onEvent: () => setConv((c) => (c && c.q === q ? { ...c, filing: true } : c)),
         });
@@ -242,7 +256,7 @@ export function App() {
         setToast({ msg: `Filing failed: ${(e as Error).message}` });
       }
     })();
-  }, [conv, loadPages, activeModel]);
+  }, [conv, loadPages, activeModel, topicId]);
 
   const switchModel = (id: string) => {
     setActiveModel(id);
@@ -257,6 +271,7 @@ export function App() {
     ): Promise<api.IngestResultDto> => {
       const result = await api.ingest(source, {
         model: ingestModel,
+        topic: topicId,
         signal: opts?.signal,
         onEvent: opts?.onEvent,
       });
@@ -266,7 +281,7 @@ export function App() {
       }
       return result;
     },
-    [loadPages, ingestModel],
+    [loadPages, ingestModel, topicId],
   );
 
   // ---- history + undo ----
@@ -274,7 +289,7 @@ export function App() {
   const loadHistory = useCallback(async (page?: string) => {
     setHistLoading(true);
     try {
-      const { commits } = await api.history(page);
+      const { commits } = await api.history(page, topicId);
       setHist(commits.map((c) => ({
         op: c.subject,
         when: relTime(c.date),
@@ -283,7 +298,7 @@ export function App() {
     } finally {
       setHistLoading(false);
     }
-  }, []);
+  }, [topicId]);
 
   const openHistory = useCallback(() => {
     setHistScope("all");
@@ -299,7 +314,7 @@ export function App() {
   const onHistoryUndo = useCallback(() => {
     void (async () => {
       try {
-        const { undone } = await api.undo();
+        const { undone } = await api.undo(topicId);
         setModal(null);
         if (!undone) {
           setToast({ msg: "Nothing to undo." });
@@ -313,7 +328,7 @@ export function App() {
           if (home) setView(home.path);
         } else {
           cache.current.delete(view);
-          const page = await api.getPage(view).catch(() => null);
+          const page = await api.getPage(view, topicId).catch(() => null);
           setCurPage(page);
           setBlocks(page ? mdToBlocks(page.markdown) : []);
         }
@@ -322,13 +337,42 @@ export function App() {
         setToast({ msg: `Undo failed: ${(e as Error).message}` });
       }
     })();
-  }, [loadPages, view]);
+  }, [loadPages, view, topicId]);
 
-  const crumb = view ? view.split("/") : [];
+  const activePages = pages.filter((p) => p.group === "wiki").length;
+  const activeSources = pages.filter((p) => p.group === "raw").length;
+  const emptyTopic = pagesLoaded && pages.length === 0;
+
+  // Breadcrumb is topic-aware: active workspace name, then the page path.
+  const crumb = [topics.active.name, ...(view ? view.split("/") : [])];
 
   return (
     <div className="app">
-      <Sidebar pages={pages} current={view} nav={nav} onIngest={() => setModal("ingest")} onHistory={openHistory} />
+      <Sidebar
+        pages={pages}
+        current={view}
+        nav={nav}
+        onIngest={() => setModal("ingest")}
+        onHistory={openHistory}
+        topics={topics.topics}
+        activeTopicId={topics.activeId}
+        activePages={activePages}
+        activeSources={activeSources}
+        emptyTopic={emptyTopic}
+        onSwitchTopic={(id) => {
+          if (id === topicId) return;
+          topics.switchTopic(id);
+          setConv(null); // chat is per-topic
+          const t = topics.topics.find((x) => x.id === id);
+          if (t) setToast({ msg: `Switched to ${t.name}` });
+        }}
+        onRenameTopic={topics.renameTopic}
+        onAddTopic={(name) => {
+          topics.addTopic(name);
+          setToast({ msg: `Created "${name.trim() || "New topic"}"` });
+        }}
+        onSetTopicColor={topics.setTopicColor}
+      />
 
       <div className="main">
         <div className="topbar">
@@ -348,7 +392,7 @@ export function App() {
           </button>
         </div>
 
-        <Reader page={curPage} blocks={blocks} ctx={ctx} scrollRef={scrollRef} loading={pageLoading} />
+        <Reader page={curPage} blocks={blocks} ctx={ctx} scrollRef={scrollRef} loading={pageLoading} emptyTopic={emptyTopic} topicName={topics.active.name} />
 
         {!chatOpen && <AskBar onAsk={ask} hidden={false} />}
       </div>
