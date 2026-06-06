@@ -97,10 +97,12 @@ export function App() {
         setProviders(caps.providers);
         setModels(caps.models);
         setActiveModel((cur) => cur || caps.defaultModel);
-        // Default the Importer to its first eligible model, preferring one whose key is set.
+        // Default the Importer to its first eligible model whose key is set. If neither
+        // OpenAI nor MiniMax is configured, leave it empty so ingest falls back to the
+        // chat model (runIngest below) rather than offering an unusable, keyless option.
         const ing = caps.models.filter((m) => m.ingest);
-        const prefer = ing.find((m) => caps.providers.find((p) => p.id === m.provider)?.configured) ?? ing[0];
-        setIngestModel((cur) => cur || prefer?.id || "");
+        const configured = ing.find((m) => caps.providers.find((p) => p.id === m.provider)?.configured);
+        setIngestModel((cur) => cur || configured?.id || "");
       } catch {
         /* picker stays empty if the capability endpoint is unreachable */
       }
@@ -270,7 +272,8 @@ export function App() {
       opts?: { signal?: AbortSignal; onEvent?: (event: unknown) => void },
     ): Promise<api.IngestResultDto> => {
       const result = await api.ingest(source, {
-        model: ingestModel,
+        // No dedicated importer model selected (no OpenAI/MiniMax key) ⇒ use the chat model.
+        model: ingestModel || activeModel,
         topic: topicId,
         signal: opts?.signal,
         onEvent: opts?.onEvent,
@@ -281,7 +284,7 @@ export function App() {
       }
       return result;
     },
-    [loadPages, ingestModel, topicId],
+    [loadPages, ingestModel, activeModel, topicId],
   );
 
   // ---- history + undo ----
@@ -429,6 +432,7 @@ export function App() {
           providers={providers}
           activeId={ingestModel}
           onPick={setIngestModel}
+          chatModel={models.find((m) => m.id === activeModel)}
         />
       )}
       {download && (

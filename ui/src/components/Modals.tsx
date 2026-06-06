@@ -20,6 +20,7 @@ export function IngestModal({
   providers,
   activeId,
   onPick,
+  chatModel,
 }: {
   onClose: () => void;
   runIngest: (
@@ -31,9 +32,13 @@ export function IngestModal({
   /** Curated importer-eligible models (registry `ingest:true`). */
   models: Model[];
   providers: Provider[];
-  /** Currently selected importer model id. */
+  /** Currently selected importer model id; "" means "use the current chat model". */
   activeId: string;
   onPick: (id: string) => void;
+  /** The user's current chat model, offered as an always-available ingest option
+   *  (selected when activeId is ""). Lets them drive ingest with the chat model even
+   *  when an OpenAI/MiniMax key is configured. */
+  chatModel?: Model;
 }) {
   const [phase, setPhase] = useState<"drop" | "working" | "done" | "error">("drop");
   const [hot, setHot] = useState(false);
@@ -189,8 +194,9 @@ export function IngestModal({
                 </button>
               </div>
 
-              {/* Importer's own model selector — curated subset (registry `ingest:true`). */}
-              {models.length > 0 && (
+              {/* Importer's model selector — the curated OpenAI/MiniMax subset
+                  (registry `ingest:true`), plus the always-available current chat model. */}
+              {(models.length > 0 || chatModel) && (
                 <div className="ingest-model">
                   <span className="im-label">Model</span>
                   <div className="im-opts">
@@ -212,6 +218,24 @@ export function IngestModal({
                         </button>
                       );
                     })}
+                    {/* Use whatever model the user is currently chatting with. Selected when
+                        no specific importer model is pinned (activeId === ""), so it tracks
+                        the chat model dynamically. Always usable — no provider-key check. */}
+                    {chatModel && (() => {
+                      const p = providers.find((pp) => pp.id === chatModel.provider);
+                      return (
+                        <button
+                          type="button"
+                          className={"im-opt" + (activeId ? "" : " on")}
+                          title={`Use your current chat model (${chatModel.name}) for ingest`}
+                          onClick={() => onPick("")}
+                        >
+                          <span className="pmono" style={p ? { background: p.color } : {}}>{p?.mono ?? "+"}</span>
+                          Current chat model
+                          <span className="im-need">{chatModel.name}</span>
+                        </button>
+                      );
+                    })()}
                   </div>
                 </div>
               )}
