@@ -9,6 +9,7 @@
 
 import type {
   ContentBlock,
+  ImageBlock,
   Message,
   Role,
   StopReason,
@@ -17,7 +18,7 @@ import type {
   ToolUseBlock,
 } from "../model/types.js";
 
-export type { ContentBlock, TextBlock, ToolResultBlock, ToolUseBlock };
+export type { ContentBlock, ImageBlock, TextBlock, ToolResultBlock, ToolUseBlock };
 
 /** Loop-only bookkeeping that never reaches the provider. */
 export interface MessageFlags {
@@ -38,6 +39,11 @@ export interface LoopMessage extends Message {
 
 export function textBlock(text: string): TextBlock {
   return { type: "text", text };
+}
+
+/** An image block for a user turn. `data` is base64 (no `data:` prefix). */
+export function imageBlock(data: string, mediaType: string): ImageBlock {
+  return { type: "image", data, mediaType };
 }
 
 export function toolUseBlock(id: string, name: string, input: unknown): ToolUseBlock {

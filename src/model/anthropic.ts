@@ -107,6 +107,15 @@ function toApiBlock(block: ContentBlock): Anthropic.ContentBlockParam {
   switch (block.type) {
     case "text":
       return { type: "text", text: block.text };
+    case "image":
+      return {
+        type: "image",
+        source: {
+          type: "base64",
+          media_type: block.mediaType as Anthropic.Base64ImageSource["media_type"],
+          data: block.data,
+        },
+      };
     case "tool_use":
       return {
         type: "tool_use",

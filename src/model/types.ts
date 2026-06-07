@@ -14,6 +14,18 @@ export interface TextBlock {
   text: string;
 }
 
+/**
+ * An image, carried on a user turn for vision-capable models. `data` is raw
+ * base64 (no `data:` prefix); `mediaType` is the IANA type (e.g. "image/png").
+ * Used by the ingest image/OCR path; the providers translate it to each vendor's
+ * shape (Anthropic base64 source / OpenAI `image_url` data-URI).
+ */
+export interface ImageBlock {
+  type: "image";
+  data: string;
+  mediaType: string;
+}
+
 /** A model's request to invoke a tool. */
 export interface ToolUseBlock {
   type: "tool_use";
@@ -30,7 +42,7 @@ export interface ToolResultBlock {
   isError?: boolean;
 }
 
-export type ContentBlock = TextBlock | ToolUseBlock | ToolResultBlock;
+export type ContentBlock = TextBlock | ImageBlock | ToolUseBlock | ToolResultBlock;
 
 /** A single conversational turn. Content may be plain text or structured blocks. */
 export interface Message {

@@ -3,3 +3,9 @@
 # exact version src/ingest/convert.py was written against (convert_uri + .markdown),
 # so a future install can't drift the API out from under the converter.
 markitdown[all]==0.1.6
+
+# PDF route (src/ingest/pdf_extract.py): lossless embedded-image extraction +
+# reading-order text/image interleave. The APIs used (get_text("dict"),
+# get_images(full=True), extract_image, get_image_rects) have been stable since 1.18;
+# bounded to the 1.x line so a future major can't silently change them.
+pymupdf>=1.24,<2.0

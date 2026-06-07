@@ -256,9 +256,16 @@ async function safeText(res: Response): Promise<string> {
 
 // ---- internal ⇄ OpenAI conversion --------------------------------------------
 
+/** OpenAI vision content parts — only valid on a `user` message. */
+type ContentPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string } };
+
 interface ApiMessage {
   role: "system" | "user" | "assistant" | "tool";
-  content: string | null;
+  // A parts array is only used for user turns that carry images; system/assistant/tool
+  // content stays a plain string (the vision array shape is user-only in the chat API).
+  content: string | null | ContentPart[];
   tool_call_id?: string;
   tool_calls?: Array<{ id: string; type: "function"; function: { name: string; arguments: string } }>;
 }
@@ -292,13 +299,25 @@ function toApiMessages(messages: Message[], system?: string): ApiMessage[] {
       }
       out.push(msg);
     } else {
-      // user turn: split tool results (→ tool messages) from any plain text.
+      // user turn: split tool results (→ tool messages) from any text/image content.
       const results = m.content.filter((b): b is Extract<ContentBlock, { type: "tool_result" }> => b.type === "tool_result");
       for (const r of results) {
         out.push({ role: "tool", tool_call_id: r.toolUseId, content: r.content });
       }
       const text = textOf(m.content);
-      if (text) out.push({ role: "user", content: text });
+      const images = m.content.filter((b): b is Extract<ContentBlock, { type: "image" }> => b.type === "image");
+      if (images.length) {
+        // Vision turn → a content-parts array (user-only). Image(s) first, then the
+        // instruction text — models attend better to text that follows the image.
+        const parts: ContentPart[] = images.map((img) => ({
+          type: "image_url",
+          image_url: { url: `data:${img.mediaType};base64,${img.data}` },
+        }));
+        if (text) parts.push({ type: "text", text });
+        out.push({ role: "user", content: parts });
+      } else if (text) {
+        out.push({ role: "user", content: text });
+      }
     }
   }
   return out;

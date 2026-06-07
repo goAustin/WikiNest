@@ -11,7 +11,7 @@ import { resolveInRoot } from "../agent/tools/paths.js";
 import type { ToolContext } from "../agent/tools/types.js";
 import { commitOperation, restorePaths, type WikiRepo } from "../git/repo.js";
 import { getProvider } from "../model/index.js";
-import { isConfigured, modelById, resolveProvider } from "../model/registry.js";
+import { assertModelCan, assertModelConfigured } from "../model/validate.js";
 import { rebuildIndex } from "../search/reindex.js";
 
 // Generous caps: ARCHITECTURE anticipates 10–15-file ingests, ~25–30 tool calls with
@@ -49,27 +49,14 @@ export async function runOperation(args: RunOperationArgs): Promise<OperationRes
   // Fail fast on a model that can't drive tools. Otherwise such a model would run the
   // loop, never call a tool, stop at `end_turn`, and commit an empty no-op — a silent
   // wrong result. A clear throw surfaces via the callers' try/catch → SSE error.
-  if (model && modelById(model)?.tools === false) {
-    throw new Error(
-      `Model "${model}" does not support tool use — choose a tool-capable model ` +
-        `for ingest/file-answer (the cloud default, or a local model registered ` +
-        `tools:true — see docs/ollama-local-models.md).`,
-    );
-  }
+  assertModelCan(model, "tools");
 
   // Fail fast on a model whose provider has no API key, instead of letting the request
   // reach the vendor and bounce back as an opaque 401. The UI never sends an unconfigured
   // model (it falls back to the configured chat model), but direct API callers — e.g.
   // scripts/e2e.ts — can, so surface a clear setup error here. Keyless providers (local
-  // Ollama) report configured:true and skip this. resolveProvider falls a blank/unknown
-  // id back to the default model's provider, so that case is validated too.
-  const providerSpec = resolveProvider(model);
-  if (!isConfigured(providerSpec)) {
-    throw new Error(
-      `${providerSpec.label} is not configured — set ${providerSpec.envKey} to use ` +
-        `${model ? `model "${model}"` : "the default model"} for ingest/file-answer.`,
-    );
-  }
+  // Ollama) report configured:true and skip this.
+  assertModelConfigured(model);
 
   const provider = getProvider(model);
   const registry = new ToolRegistry();

@@ -57,9 +57,16 @@ export interface ModelSpec {
    * Offered in the Importer's own model selector (the agentic ingest / file-answer
    * ops), a curated subset of the full lineup. Keep to tool-capable models suited to
    * multi-step ingest. The chat/query picker still shows every model; only the
-   * importer filters to `ingest:true`.
+   * importer filters to `ingest:true`. Any `ingest:true` model MUST also be
+   * `vision:true` — the importer routes screenshots/images through a vision OCR pass.
    */
   ingest?: boolean;
+  /**
+   * Whether this model accepts image input. The importer's image/OCR route requires
+   * it (runOperation/captureSource refuse a non-vision model for an image source).
+   * Absent ⇒ text-only.
+   */
+  vision?: boolean;
 }
 
 // NOTE: base URLs and model ids below are the vendors' documented defaults at time
@@ -80,16 +87,17 @@ export const PROVIDERS: ProviderSpec[] = [
 ];
 
 export const MODELS: ModelSpec[] = [
-  { id: "claude-sonnet-4-6", name: "Claude Sonnet 4.6", provider: "anthropic", ctx: "200K context", longContext: true, isDefault: true },
-  { id: "claude-opus-4-1", name: "Claude Opus 4.1", provider: "anthropic", ctx: "200K context" },
-  { id: "gpt-4o", name: "GPT-4o", provider: "openai", ctx: "128K context" },
-  { id: "gpt-4o-mini", name: "GPT-4o mini", provider: "openai", ctx: "128K context" },
-  // Cost-effective, tool-capable — the OpenAI option offered in the Importer (§ingest).
-  { id: "gpt-5-mini", name: "GPT-5 mini", provider: "openai", ctx: "400K context", longContext: true, ingest: true },
+  { id: "claude-sonnet-4-6", name: "Claude Sonnet 4.6", provider: "anthropic", ctx: "200K context", longContext: true, isDefault: true, vision: true },
+  { id: "claude-opus-4-1", name: "Claude Opus 4.1", provider: "anthropic", ctx: "200K context", vision: true },
+  { id: "gpt-4o", name: "GPT-4o", provider: "openai", ctx: "128K context", vision: true },
+  { id: "gpt-4o-mini", name: "GPT-4o mini", provider: "openai", ctx: "128K context", vision: true },
+  // Cost-effective, tool- AND vision-capable — the OpenAI option offered in the Importer (§ingest).
+  { id: "gpt-5-mini", name: "GPT-5 mini", provider: "openai", ctx: "400K context", longContext: true, ingest: true, vision: true },
+  // DeepSeek chat/reasoner are text-only — no vision route.
   { id: "deepseek-chat", name: "DeepSeek-V3", provider: "deepseek", ctx: "64K context" },
   { id: "deepseek-reasoner", name: "DeepSeek-R1", provider: "deepseek", ctx: "64K context" },
-  // MiniMax M3 — native function calling, 1M context — the other Importer option.
-  { id: "MiniMax-M3", name: "MiniMax M3", provider: "minimax", ctx: "1M context", longContext: true, ingest: true },
+  // MiniMax M3 — native function calling, vision, 1M context — the other Importer option.
+  { id: "MiniMax-M3", name: "MiniMax M3", provider: "minimax", ctx: "1M context", longContext: true, ingest: true, vision: true },
   { id: "glm-4.6", name: "GLM-4.6", provider: "glm", ctx: "200K context", longContext: true },
   { id: "glm-4-flash", name: "GLM-4-Flash", provider: "glm", ctx: "128K context" },
   // Local model served by Ollama, for chat/Q&A only. `id` must match the Ollama tag
