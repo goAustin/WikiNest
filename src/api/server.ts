@@ -20,7 +20,16 @@ function send(res: ServerResponse, status: number, body: unknown): void {
   res.end(json);
 }
 
-/** Open an SSE stream; returns a writer for `StreamEvent`s and a closer. */
+// SSE keep-alive cadence. Emitting a periodic REAL `data:` frame (not a bare `:` comment)
+// is what lets the server promptly notice a client disconnect during a long no-output
+// phase — e.g. ingest's source-capture step, which streams no agent events yet. The dev
+// proxy only surfaces a dropped client connection to the upstream when a data frame is
+// forwarded onto the dead socket; a comment heartbeat is buffered and never trips it, so
+// without this a cancel during "Reading the source" goes unnoticed and the ingest commits.
+const SSE_PING_MS = 1000;
+
+/** Open an SSE stream; returns a writer for `StreamEvent`s and a closer. Runs a
+ *  keep-alive heartbeat so a disconnect is detected even while no real events flow. */
 function openSse(res: ServerResponse): { emit: (e: StreamEvent) => void; close: () => void } {
   res.writeHead(200, {
     "content-type": "text/event-stream",
@@ -28,10 +37,13 @@ function openSse(res: ServerResponse): { emit: (e: StreamEvent) => void; close: 
     connection: "keep-alive",
     "access-control-allow-origin": "*",
   });
-  return {
-    emit: (e) => res.write(`data: ${JSON.stringify(e)}\n\n`),
-    close: () => res.end(),
+  const emit = (e: StreamEvent): void => {
+    if (!res.writableEnded) res.write(`data: ${JSON.stringify(e)}\n\n`);
   };
+  const ping = setInterval(() => emit({ kind: "ping" }), SSE_PING_MS);
+  const stop = (): void => clearInterval(ping);
+  res.on("close", stop);
+  return { emit, close: () => { stop(); res.end(); } };
 }
 
 async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
@@ -117,7 +129,10 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const question = str(body.question);
     if (!question) return send(res, 400, { error: "missing question" });
     const controller = new AbortController();
-    req.on("close", () => controller.abort()); // browser navigated away → stop the model
+    // Detect a client disconnect (cancel / navigate away) → stop the model. Listen on
+    // `res`, NOT `req`: the request body is already fully read above, and Node won't emit
+    // 'close' on a consumed request when the connection later drops — only `res` sees it.
+    res.on("close", () => controller.abort());
     const { emit, close } = openSse(res);
     try {
       const result = await core.query(topicOf(body.topic), question, {
@@ -135,7 +150,10 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (method === "POST" && (path === "/api/ingest" || path === "/api/file-answer")) {
     const body = await readJson(req);
     const controller = new AbortController();
-    req.on("close", () => controller.abort());
+    // Cancel → abort the in-flight op (the server turns it into an atomic rollback).
+    // Must be `res`, not `req`: the body is already consumed, so a later client
+    // disconnect only surfaces as `res` 'close' (see /api/query above).
+    res.on("close", () => controller.abort());
     const { emit, close } = openSse(res);
     try {
       if (path === "/api/ingest") {

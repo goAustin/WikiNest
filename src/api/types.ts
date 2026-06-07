@@ -123,4 +123,5 @@ export type StreamEvent =
   | { kind: "delta"; text: string } // query: a chunk of streamed answer
   | { kind: "event"; event: unknown } // ingest/file: an agent loop event
   | { kind: "done"; result: unknown } // terminal payload (QueryResult | MutationResult)
-  | { kind: "error"; message: string };
+  | { kind: "error"; message: string }
+  | { kind: "ping" }; // keep-alive; carries no data, clients ignore it (see openSse)

@@ -78,7 +78,8 @@ type StreamEvent =
   | { kind: "delta"; text: string }
   | { kind: "event"; event: unknown }
   | { kind: "done"; result: unknown }
-  | { kind: "error"; message: string };
+  | { kind: "error"; message: string }
+  | { kind: "ping" }; // server keep-alive; ignored (falls through to onEvent, which no-ops)
 
 const API = "/api";
 
