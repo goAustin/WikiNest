@@ -61,6 +61,8 @@ export function App() {
   const topicId = topics.activeId;
   // Becomes true after the first catalog load, so the empty-state doesn't flash on boot.
   const [pagesLoaded, setPagesLoaded] = useState(false);
+  // User collections (display-only page groupings), loaded per active topic.
+  const [collections, setCollections] = useState<api.Collection[]>([]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -75,6 +77,46 @@ export function App() {
     setPages(list);
     setPagesLoaded(true);
     return list;
+  }, [topicId]);
+
+  // Collections (display-only) for the active topic. Absence is non-fatal — the feature
+  // is additive, so a failed/empty load just means "no collections yet".
+  const loadCollections = useCallback(async () => {
+    try {
+      const { collections: list } = await api.listCollections(topicId);
+      setCollections(list);
+    } catch {
+      setCollections([]);
+    }
+  }, [topicId]);
+
+  // Each handler updates state from the server's returned (pruned) listing, so the UI
+  // always reflects what's actually persisted. Create returns the new row so the caller
+  // can immediately add the current page to it.
+  const onCreateCollection = useCallback(async (name: string): Promise<api.Collection | null> => {
+    try {
+      const col = await api.createCollection(name, topicId);
+      await loadCollections();
+      return col;
+    } catch (e) {
+      setToast({ msg: `Couldn't create collection: ${(e as Error).message}` });
+      return null;
+    }
+  }, [topicId, loadCollections]);
+
+  const onRenameCollection = useCallback(async (id: string, name: string) => {
+    try { setCollections((await api.renameCollection(id, name, topicId)).collections); }
+    catch (e) { setToast({ msg: `Rename failed: ${(e as Error).message}` }); }
+  }, [topicId]);
+
+  const onDeleteCollection = useCallback(async (id: string) => {
+    try { setCollections((await api.deleteCollection(id, topicId)).collections); }
+    catch (e) { setToast({ msg: `Delete failed: ${(e as Error).message}` }); }
+  }, [topicId]);
+
+  const onSetMember = useCallback(async (id: string, path: string, op: "add" | "remove") => {
+    try { setCollections((await api.setCollectionMember(id, path, op, topicId)).collections); }
+    catch (e) { setToast({ msg: `Couldn't update collection: ${(e as Error).message}` }); }
   }, [topicId]);
 
   const fetchPage = useCallback(async (path: string): Promise<api.PageContent | null> => {
@@ -160,6 +202,9 @@ export function App() {
       setView(home ? home.path : "");
     })();
   }, [loadPages]);
+
+  // Collections load alongside pages, and reload on topic switch (keyed by topicId).
+  useEffect(() => { void loadCollections(); }, [loadCollections]);
 
   // Whenever the viewed path changes, load + render its markdown.
   useEffect(() => {
@@ -325,6 +370,7 @@ export function App() {
         }
         cache.current.clear();
         const list = await loadPages();
+        void loadCollections(); // an undo may have removed pages → prune ghost members
         // If the current page was removed by the undo, fall back to the index.
         if (!list.some((p) => p.path === view)) {
           const home = list.find((p) => p.kind === "index") ?? list[0];
@@ -340,7 +386,7 @@ export function App() {
         setToast({ msg: `Undo failed: ${(e as Error).message}` });
       }
     })();
-  }, [loadPages, view, topicId]);
+  }, [loadPages, loadCollections, view, topicId]);
 
   const activePages = pages.filter((p) => p.group === "wiki").length;
   const activeSources = pages.filter((p) => p.group === "raw").length;
@@ -355,6 +401,11 @@ export function App() {
         pages={pages}
         current={view}
         nav={nav}
+        collections={collections}
+        onCreateCollection={onCreateCollection}
+        onRenameCollection={onRenameCollection}
+        onDeleteCollection={onDeleteCollection}
+        onSetMember={onSetMember}
         onIngest={() => setModal("ingest")}
         onHistory={openHistory}
         topics={topics.topics}
@@ -395,7 +446,18 @@ export function App() {
           </button>
         </div>
 
-        <Reader page={curPage} blocks={blocks} ctx={ctx} scrollRef={scrollRef} loading={pageLoading} emptyTopic={emptyTopic} topicName={topics.active.name} />
+        <Reader
+          page={curPage}
+          blocks={blocks}
+          ctx={ctx}
+          scrollRef={scrollRef}
+          loading={pageLoading}
+          emptyTopic={emptyTopic}
+          topicName={topics.active.name}
+          collections={collections}
+          onCreateCollection={onCreateCollection}
+          onSetMember={onSetMember}
+        />
 
         {!chatOpen && <AskBar onAsk={ask} hidden={false} />}
       </div>

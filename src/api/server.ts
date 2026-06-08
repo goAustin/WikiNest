@@ -114,6 +114,39 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     return send(res, 200, await core.undo(topicOf(body.topic)));
   }
 
+  // ---- collections (user's display-only page groupings; JSON, never streamed) ----
+  if (method === "GET" && path === "/api/collections") {
+    return send(res, 200, await core.listCollections(topicOf(url.searchParams.get("topic"))));
+  }
+  if (method === "POST" && path === "/api/collections") {
+    const body = await readJson(req);
+    const name = str(body.name);
+    if (!name) return send(res, 400, { error: "missing name" });
+    return send(res, 200, await core.createCollection(topicOf(body.topic), name));
+  }
+  if (method === "POST" && path === "/api/collections/rename") {
+    const body = await readJson(req);
+    const id = str(body.id);
+    const name = str(body.name);
+    if (!id || !name) return send(res, 400, { error: "missing id or name" });
+    return send(res, 200, await core.renameCollection(topicOf(body.topic), id, name));
+  }
+  if (method === "POST" && path === "/api/collections/delete") {
+    const body = await readJson(req);
+    const id = str(body.id);
+    if (!id) return send(res, 400, { error: "missing id" });
+    return send(res, 200, await core.deleteCollection(topicOf(body.topic), id));
+  }
+  if (method === "POST" && path === "/api/collections/member") {
+    const body = await readJson(req);
+    const id = str(body.id);
+    const p = str(body.path);
+    const op = str(body.op);
+    if (!id || !p) return send(res, 400, { error: "missing id or path" });
+    if (op !== "add" && op !== "remove") return send(res, 400, { error: "op must be add|remove" });
+    return send(res, 200, await core.setCollectionMember(topicOf(body.topic), id, p, op));
+  }
+
   // Stage uploaded file bytes (drag/drop or picker) to a temp path, then the client
   // feeds that path to /api/ingest. Filename rides in ?name=; body is the raw bytes.
   if (method === "POST" && path === "/api/upload") {

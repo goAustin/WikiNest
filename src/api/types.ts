@@ -15,6 +15,23 @@ export type PageKind =
 
 export type PageGroup = "wiki" | "raw";
 
+/**
+ * A user-defined Collection: a named, display-only grouping that *references* existing
+ * pages by their vault path (never copies or moves them). Persisted per-topic in
+ * `<vault>/collections.json`, gitignored, and never read by the LLM — purely the user's
+ * own organizing layer over the kind-grouped pages. `members` are workspace-relative
+ * page paths; stale ones (a page the agent later merged/renamed) are pruned on read.
+ */
+export interface Collection {
+  id: string; // stable "col-…" id (paths/names can change; this doesn't)
+  name: string;
+  members: string[]; // page paths, e.g. "wiki/Apple Inc.md"
+}
+
+export interface CollectionsResult {
+  collections: Collection[];
+}
+
 /** A catalog row for the sidebar / browser (no body). */
 export interface PageSummary {
   path: string; // workspace-relative, e.g. "wiki/Ada Lovelace.md"

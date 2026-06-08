@@ -7,6 +7,7 @@
 // only mutators and each is one reversible commit; raw/ is immutable; the BM25 index
 // is rebuilt by the ops themselves (and by undo here) so reads never see stale state.
 
+import { randomUUID } from "node:crypto";
 import type { Dirent } from "node:fs";
 import { mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -21,6 +22,8 @@ import { rebuildIndex } from "../search/reindex.js";
 import { DEFAULT_TOPIC, ensureTopicVault } from "../workspace.js";
 import { DEFAULT_MODEL, MODELS, PROVIDERS, probeLocal, type LocalProbe } from "../model/registry.js";
 import type {
+  Collection,
+  CollectionsResult,
   HistoryEntry,
   IngestResultDto,
   MutationResult,
@@ -255,4 +258,104 @@ export async function undo(topicId: string = DEFAULT_TOPIC): Promise<UndoResult>
 export async function history(topicId: string, page?: string): Promise<HistoryEntry[]> {
   const repo = await ensureRepo(await ensureTopicVault(topicId));
   return gitHistory(repo, page);
+}
+
+// ---- Collections — the user's display-only page groupings (types.ts `Collection`) ----
+// Persisted per-topic in `<vault>/collections.json`, gitignored (src/git/repo.ts) so they
+// never enter operation history or undo. They REFERENCE pages by path; the pages, their
+// `kind`, and the LLM's view of the vault are untouched. Storage is read-modify-write —
+// fine for a single local user. A missing/corrupt file reads as empty (purely additive).
+
+function collectionsFile(dir: string): string {
+  return join(dir, "collections.json");
+}
+
+/** Read the stored collections, normalizing away malformed rows. Empty on missing/corrupt. */
+async function readCollections(dir: string): Promise<Collection[]> {
+  try {
+    const parsed = JSON.parse(await readFile(collectionsFile(dir), "utf8")) as { collections?: unknown };
+    const rows = Array.isArray(parsed.collections) ? parsed.collections : [];
+    return rows
+      .filter((c): c is Collection => !!c && typeof (c as Collection).id === "string" && typeof (c as Collection).name === "string")
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        members: Array.isArray(c.members) ? c.members.filter((m): m is string => typeof m === "string") : [],
+      }));
+  } catch {
+    return [];
+  }
+}
+
+async function writeCollections(dir: string, collections: Collection[]): Promise<void> {
+  await writeFile(collectionsFile(dir), JSON.stringify({ collections }, null, 2) + "\n", "utf8");
+}
+
+/** Stable, collision-resistant id; paths and names can change, this doesn't. */
+function newCollectionId(): string {
+  return "col-" + randomUUID().slice(0, 8);
+}
+
+/**
+ * The topic's collections, with members pruned to pages that still exist (a page the
+ * agent later merged/renamed leaves a dead path — dropped on read, not auto-rerouted).
+ * Pruning is display-only; the stored file is left as-is until the next edit rewrites it.
+ */
+export async function listCollections(topicId: string = DEFAULT_TOPIC): Promise<CollectionsResult> {
+  const dir = await ensureTopicVault(topicId);
+  const collections = await readCollections(dir);
+  const { pages } = await listPages(topicId);
+  const live = new Set(pages.map((p) => p.path));
+  return { collections: collections.map((c) => ({ ...c, members: c.members.filter((m) => live.has(m)) })) };
+}
+
+/** Create an empty collection; returns the new row (the UI needs its id to add members). */
+export async function createCollection(topicId: string, name: string): Promise<Collection> {
+  const trimmed = name.trim();
+  if (!trimmed) throw new Error("collection name is required");
+  const dir = await ensureTopicVault(topicId);
+  const collections = await readCollections(dir);
+  const created: Collection = { id: newCollectionId(), name: trimmed, members: [] };
+  collections.push(created);
+  await writeCollections(dir, collections);
+  return created;
+}
+
+/** Rename a collection (no-op if the id is unknown). Returns the refreshed listing. */
+export async function renameCollection(topicId: string, id: string, name: string): Promise<CollectionsResult> {
+  const trimmed = name.trim();
+  if (!trimmed) throw new Error("collection name is required");
+  const dir = await ensureTopicVault(topicId);
+  const collections = await readCollections(dir);
+  const col = collections.find((c) => c.id === id);
+  if (col) col.name = trimmed;
+  await writeCollections(dir, collections);
+  return listCollections(topicId);
+}
+
+/** Delete a collection (the referenced pages are untouched). Returns the refreshed listing. */
+export async function deleteCollection(topicId: string, id: string): Promise<CollectionsResult> {
+  const dir = await ensureTopicVault(topicId);
+  const collections = (await readCollections(dir)).filter((c) => c.id !== id);
+  await writeCollections(dir, collections);
+  return listCollections(topicId);
+}
+
+/** Add/remove a page reference in one collection (idempotent). Returns the refreshed listing. */
+export async function setCollectionMember(
+  topicId: string,
+  id: string,
+  path: string,
+  op: "add" | "remove",
+): Promise<CollectionsResult> {
+  const dir = await ensureTopicVault(topicId);
+  const collections = await readCollections(dir);
+  const col = collections.find((c) => c.id === id);
+  if (col) {
+    const has = col.members.includes(path);
+    if (op === "add" && !has) col.members.push(path);
+    else if (op === "remove" && has) col.members = col.members.filter((m) => m !== path);
+  }
+  await writeCollections(dir, collections);
+  return listCollections(topicId);
 }

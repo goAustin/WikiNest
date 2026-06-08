@@ -31,8 +31,12 @@ export interface CommitMeta {
 /** Fixed identity for vault commits — the agent acts on the user's behalf. */
 const AUTHOR = { name: "LLM-Wiki", email: "agent@llm-wiki.local" } as const;
 
-/** Derived cache, gitignored inside the vault so it never enters a commit. */
-const IGNORED_PREFIXES = [".kb/"];
+/**
+ * Files the vault keeps but never commits, so they stay out of operation history and
+ * undo: the derived BM25 cache (`.kb/`), and `collections.json` — the user's display-only
+ * page groupings (Collections), which are metadata, not wiki content (see api/core.ts).
+ */
+const IGNORED_PREFIXES = [".kb/", "collections.json"];
 
 function isIgnored(filepath: string): boolean {
   return IGNORED_PREFIXES.some((p) => filepath === p.replace(/\/$/, "") || filepath.startsWith(p));
@@ -64,7 +68,8 @@ export async function ensureRepo(dir: string): Promise<WikiRepo> {
     await git.init({ fs, dir, gitdir: repo.gitdir, defaultBranch: "main" });
     await fs.promises.writeFile(
       join(dir, ".gitignore"),
-      "# Derived BM25 index — rebuilt with `pnpm kb:index`, never committed.\n.kb/\n",
+      "# Derived BM25 index — rebuilt with `pnpm kb:index`, never committed.\n.kb/\n" +
+        "# User's display-only page groupings (Collections) — metadata, not wiki content.\ncollections.json\n",
       "utf8",
     );
     await commitOperation(repo, "baseline: seed workspace");

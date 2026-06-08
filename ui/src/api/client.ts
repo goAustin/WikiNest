@@ -16,6 +16,15 @@ export interface PageSummary {
 export interface PageContent extends PageSummary {
   markdown: string;
 }
+/** A user-defined, display-only grouping that references pages by path (src/api/types.ts). */
+export interface Collection {
+  id: string;
+  name: string;
+  members: string[];
+}
+export interface CollectionsResult {
+  collections: Collection[];
+}
 export interface QuerySource {
   source: string;
   heading: string;
@@ -85,6 +94,16 @@ const API = "/api";
 
 async function getJson<T>(path: string): Promise<T> {
   const res = await fetch(`${API}${path}`);
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  return res.json() as Promise<T>;
+}
+
+async function postJson<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(`${API}${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
   return res.json() as Promise<T>;
 }
@@ -199,6 +218,35 @@ export function ingest(
   return postSse("/ingest", { source, model: opts.model, topic: opts.topic ?? DEFAULT_TOPIC }, (e) => {
     if (e.kind === "event") opts.onEvent?.(e.event);
   }, opts.signal) as Promise<IngestResultDto>;
+}
+
+// ---- collections (user's display-only page groupings) ----
+
+export function listCollections(topic: string = DEFAULT_TOPIC): Promise<CollectionsResult> {
+  return getJson(`/collections?topic=${encodeURIComponent(topic)}`);
+}
+
+/** Create an empty collection; resolves with the new row (carries its id). */
+export function createCollection(name: string, topic: string = DEFAULT_TOPIC): Promise<Collection> {
+  return postJson("/collections", { name, topic });
+}
+
+export function renameCollection(id: string, name: string, topic: string = DEFAULT_TOPIC): Promise<CollectionsResult> {
+  return postJson("/collections/rename", { id, name, topic });
+}
+
+export function deleteCollection(id: string, topic: string = DEFAULT_TOPIC): Promise<CollectionsResult> {
+  return postJson("/collections/delete", { id, topic });
+}
+
+/** Add or remove a page reference in one collection (idempotent). */
+export function setCollectionMember(
+  id: string,
+  path: string,
+  op: "add" | "remove",
+  topic: string = DEFAULT_TOPIC,
+): Promise<CollectionsResult> {
+  return postJson("/collections/member", { id, path, op, topic });
 }
 
 /** Persist an approved answer as a wiki page. */
