@@ -146,6 +146,20 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     if (op !== "add" && op !== "remove") return send(res, 400, { error: "op must be add|remove" });
     return send(res, 200, await core.setCollectionMember(topicOf(body.topic), id, p, op));
   }
+  if (method === "POST" && path === "/api/collections/color") {
+    const body = await readJson(req);
+    const id = str(body.id);
+    const color = str(body.color);
+    if (!id || !color) return send(res, 400, { error: "missing id or color" });
+    return send(res, 200, await core.setCollectionColor(topicOf(body.topic), id, color));
+  }
+  if (method === "POST" && path === "/api/collections/reorder") {
+    const body = await readJson(req);
+    const id = str(body.id);
+    const dir = Number(body.dir);
+    if (!id || !Number.isFinite(dir) || dir === 0) return send(res, 400, { error: "missing id or dir" });
+    return send(res, 200, await core.reorderCollection(topicOf(body.topic), id, dir));
+  }
 
   // Stage uploaded file bytes (drag/drop or picker) to a temp path, then the client
   // feeds that path to /api/ingest. Filename rides in ?name=; body is the raw bytes.

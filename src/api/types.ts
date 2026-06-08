@@ -25,6 +25,7 @@ export type PageGroup = "wiki" | "raw";
 export interface Collection {
   id: string; // stable "col-…" id (paths/names can change; this doesn't)
   name: string;
+  color: string; // display-only mark colour (hex); auto-assigned on create, user-editable
   members: string[]; // page paths, e.g. "wiki/Apple Inc.md"
 }
 

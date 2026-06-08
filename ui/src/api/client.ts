@@ -20,6 +20,7 @@ export interface PageContent extends PageSummary {
 export interface Collection {
   id: string;
   name: string;
+  color: string;
   members: string[];
 }
 export interface CollectionsResult {
@@ -247,6 +248,16 @@ export function setCollectionMember(
   topic: string = DEFAULT_TOPIC,
 ): Promise<CollectionsResult> {
   return postJson("/collections/member", { id, path, op, topic });
+}
+
+/** Set a collection's display mark colour. */
+export function setCollectionColor(id: string, color: string, topic: string = DEFAULT_TOPIC): Promise<CollectionsResult> {
+  return postJson("/collections/color", { id, color, topic });
+}
+
+/** Move a collection up (dir<0) or down (dir>0) in the display order. */
+export function reorderCollection(id: string, dir: number, topic: string = DEFAULT_TOPIC): Promise<CollectionsResult> {
+  return postJson("/collections/reorder", { id, dir, topic });
 }
 
 /** Persist an approved answer as a wiki page. */

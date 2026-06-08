@@ -3,7 +3,7 @@
    reading sheet renders blocks produced from a page's real markdown. */
 import React, { useState, useRef, useEffect } from "react";
 import { Ic, type Icon } from "./icons";
-import { TopicSwitcher, type Topic } from "./TopicSwitcher";
+import { TopicSwitcher, TOPIC_COLORS, type Topic } from "./TopicSwitcher";
 import type { Collection, PageSummary } from "../api/client";
 import type { Block as BlockT, Ctx, InlineContent, PreviewEntry } from "../types";
 
@@ -108,131 +108,223 @@ const GROUPS: { label: string; kinds: string[] }[] = [
   { label: "Filed answers", kinds: ["answer"] },
 ];
 
-// ---- Collections zone: the user's display-only page groupings, shown ABOVE the
-// kind-groups. Each is a reference overlay — clicking a member opens the SAME page that
-// also lives under Concepts/Entities/Summaries; nothing is moved or copied. The pages'
-// `kind` (and the LLM's view of them) is untouched. ----
-function CollectionsZone({
-  collections,
-  pages,
+// Shared drag bus: a page row is the source, a collection is the drop target. Dropping only
+// adds a reference — it never changes the page's kind or the LLM's structure.
+type DragState = { enabled: boolean; dragPath: string | null; onStart: (p: string) => void; onEnd: () => void };
+
+// ---- A page row. Knowledge rows are drag sources (grip handle); collection members render
+// the same row with a hover × to remove. Clicking always just navigates. ----
+function PageRow({
+  p,
+  current,
+  nav,
+  drag,
+  onRemove,
+}: {
+  p: PageSummary;
+  current: string;
+  nav: (path: string) => void;
+  drag?: DragState;
+  onRemove?: (path: string) => void;
+}) {
+  const IconC = kindIcon(p.kind);
+  const canDrag = !!drag && drag.enabled;
+  return (
+    <div className={"side-item-wrap" + (onRemove ? " removable" : "")}>
+      <button
+        className={"side-item" + (current === p.path ? " active" : "") + (drag && drag.dragPath === p.path ? " dragging" : "")}
+        draggable={canDrag}
+        onDragStart={canDrag ? (e) => { e.dataTransfer.effectAllowed = "copy"; e.dataTransfer.setData("text/plain", p.path); drag!.onStart(p.path); } : undefined}
+        onDragEnd={canDrag ? () => drag!.onEnd() : undefined}
+        onClick={() => nav(p.path)}
+      >
+        {canDrag && <span className="drag-grip"><Ic.grip size={13} /></span>}
+        {IconC({ className: "ic", size: 16 })}
+        <span>{p.title}</span>
+      </button>
+      {onRemove && <button className="row-remove" title="Remove from collection" onClick={() => onRemove(p.path)}><Ic.x size={13} /></button>}
+    </div>
+  );
+}
+
+// ---- The LLM's kind-group: read-only, collapsible, and a drag source. ----
+function KnowledgeGroup({
+  label,
+  rows,
+  current,
+  nav,
+  drag,
+  collapsed,
+  onToggle,
+}: {
+  label: string;
+  rows: PageSummary[];
+  current: string;
+  nav: (path: string) => void;
+  drag: DragState;
+  collapsed: boolean;
+  onToggle: (id: string, val: boolean) => void;
+}) {
+  return (
+    <div className={"side-group side-knowledge-grp" + (collapsed ? " collapsed" : "")}>
+      <div className="side-label sec-label">
+        <button className="sec-toggle" title={collapsed ? "Expand" : "Collapse"} onClick={() => onToggle("grp:" + label, !collapsed)}>
+          <Ic.chevR className="sec-caret" size={12} />
+          <span className="sec-name">{label}</span>
+        </button>
+        <span className="sec-count">{rows.length}</span>
+      </div>
+      {!collapsed && (
+        <div className="side-sub">
+          {rows.map((p) => <PageRow key={p.path} p={p} current={current} nav={nav} drag={drag} />)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---- A user collection: collapsible, a drop target, and editable in place (rename, recolour,
+// reorder, delete). Membership changes are pure references — the pages are never touched. ----
+function CollectionGroup({
+  col,
+  rows,
   current,
   filtering,
   nav,
-  match,
-  onCreate,
-  onRename,
-  onDelete,
+  drag,
+  onDropPage,
   onSetMember,
+  onRename,
+  onSetColor,
+  onReorder,
+  onDelete,
+  isFirst,
+  isLast,
+  collapsed,
+  onToggle,
 }: {
-  collections: Collection[];
-  pages: PageSummary[];
+  col: Collection;
+  /** Member pages that pass the active search (all members when not filtering). */
+  rows: PageSummary[];
   current: string;
-  /** True when a sidebar search is active (hide collections with no matching member). */
   filtering: boolean;
   nav: (path: string) => void;
-  match: (p: PageSummary) => boolean;
-  onCreate: (name: string) => void;
-  onRename: (id: string, name: string) => void;
-  onDelete: (id: string) => void;
+  drag: DragState;
+  onDropPage: (path: string, colId: string) => void;
   onSetMember: (id: string, path: string, op: "add" | "remove") => void;
+  onRename: (id: string, name: string) => void;
+  onSetColor: (id: string, color: string) => void;
+  onReorder: (id: string, dir: number) => void;
+  onDelete: (id: string) => void;
+  isFirst: boolean;
+  isLast: boolean;
+  collapsed: boolean;
+  onToggle: (id: string, val: boolean) => void;
 }) {
-  const [adding, setAdding] = useState(false);
-  const [name, setName] = useState("");
-  const [renaming, setRenaming] = useState<string | null>(null);
-  const [rname, setRname] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(col.name);
+  const [over, setOver] = useState(false);
 
-  const byPath = new Map(pages.map((p) => [p.path, p]));
+  const open = () => { setName(col.name); setEditing(true); };
+  const commit = () => { if (name.trim()) onRename(col.id, name.trim()); setEditing(false); };
 
-  const saveAdd = () => {
-    if (name.trim()) onCreate(name.trim());
-    setAdding(false);
-    setName("");
-  };
-  const saveRename = (id: string) => {
-    if (rname.trim()) onRename(id, rname.trim());
-    setRenaming(null);
-  };
+  const dragActive = drag.dragPath;
+  const alreadyHere = !!dragActive && col.members.includes(dragActive);
+  const canDrop = !!dragActive && !alreadyHere;
+
+  const dropProps = canDrop
+    ? {
+        onDragOver: (e: React.DragEvent) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; },
+        onDragEnter: () => { setOver(true); if (collapsed) onToggle(col.id, false); }, // auto-expand to drop precisely
+        onDragLeave: (e: React.DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false); },
+        onDrop: (e: React.DragEvent) => { e.preventDefault(); const path = e.dataTransfer.getData("text/plain"); if (path) onDropPage(path, col.id); setOver(false); },
+      }
+    : {};
+
+  const showList = !collapsed || canDrop;
 
   return (
-    <div className="side-group">
-      <div className="side-label col-head">
-        <span>Collections</span>
-        <button className="col-add" title="New collection" onClick={() => { setAdding((v) => !v); setName(""); }}>
-          <Ic.plus size={14} />
-        </button>
-      </div>
-
-      {adding && (
-        <div className="col-addform">
-          <input
-            autoFocus
-            value={name}
-            placeholder="Collection name…"
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") saveAdd();
-              if (e.key === "Escape") { setAdding(false); setName(""); }
-            }}
-          />
-          <button disabled={!name.trim()} onClick={saveAdd}>Add</button>
+    <div
+      className={"side-group coll" + (canDrop ? " droppable" : "") + (over && canDrop ? " drop-over" : "") + (collapsed ? " collapsed" : "")}
+      {...dropProps}
+    >
+      {!editing ? (
+        <div className="side-label sec-label">
+          <button className="sec-toggle" title={collapsed ? "Expand" : "Collapse"} onClick={() => onToggle(col.id, !collapsed)}>
+            <Ic.chevR className="sec-caret" size={12} />
+            <span className="coll-dot" style={{ background: col.color }} />
+            <span className="sec-name">{col.name}</span>
+          </button>
+          <span className="sec-count">{col.members.length}</span>
+          <button className="sec-edit" title="Manage collection" onClick={open}><Ic.pencil size={13} /></button>
+        </div>
+      ) : (
+        <div className="sec-editor">
+          <div className="sec-editrow">
+            <span className="coll-dot lg" style={{ background: col.color }} />
+            <input
+              className="sec-input"
+              autoFocus
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEditing(false); }}
+            />
+          </div>
+          <div className="coll-swatches">
+            {TOPIC_COLORS.map((c) => (
+              <button
+                key={c}
+                className={"tp-sw" + (c === col.color ? " on" : "")}
+                style={{ background: c }}
+                title="Colour"
+                onClick={() => onSetColor(col.id, c)}
+              />
+            ))}
+          </div>
+          <div className="sec-actions">
+            <button className="sec-act" disabled={isFirst} title="Move up" onClick={() => onReorder(col.id, -1)}><Ic.arrowUp size={14} /></button>
+            <button className="sec-act" disabled={isLast} title="Move down" onClick={() => onReorder(col.id, 1)}><Ic.arrowUp size={14} style={{ transform: "rotate(180deg)" }} /></button>
+            <button className="sec-act danger" title="Delete collection" onClick={() => { onDelete(col.id); setEditing(false); }}><Ic.x size={14} /></button>
+            <span style={{ flex: 1 }} />
+            <button className="sec-done" onClick={commit}>Done</button>
+          </div>
         </div>
       )}
+      {showList && (
+        <div className="side-sub">
+          {rows.map((p) => (
+            <PageRow key={p.path} p={p} current={current} nav={nav} drag={drag} onRemove={(path) => onSetMember(col.id, path, "remove")} />
+          ))}
+          {!filtering && col.members.length === 0 && !canDrop && <div className="sec-empty-row">Empty — drag pages here</div>}
+          {canDrop && <div className="drop-hint">Drop to add to “{col.name}”</div>}
+        </div>
+      )}
+    </div>
+  );
+}
 
-      {collections.map((c) => {
-        const rows = c.members.map((p) => byPath.get(p)).filter((p): p is PageSummary => !!p && match(p));
-        if (filtering && rows.length === 0) return null; // hidden by the active search
-        return (
-          <div className="col-grp" key={c.id}>
-            {renaming === c.id ? (
-              <div className="col-addform col-rename">
-                <input
-                  autoFocus
-                  value={rname}
-                  onChange={(e) => setRname(e.target.value)}
-                  onBlur={() => saveRename(c.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") saveRename(c.id);
-                    if (e.key === "Escape") setRenaming(null);
-                  }}
-                />
-                <button title="Done" onMouseDown={(e) => e.preventDefault()} onClick={() => saveRename(c.id)}>
-                  <Ic.check size={14} />
-                </button>
-              </div>
-            ) : (
-              <div className="col-grp-head">
-                <span className="col-name">{c.name}</span>
-                <span className="col-count">{c.members.length}</span>
-                <button className="col-act" title="Rename" onClick={() => { setRenaming(c.id); setRname(c.name); }}>
-                  <Ic.pencil size={12} />
-                </button>
-                <button className="col-act" title="Delete collection" onClick={() => onDelete(c.id)}>
-                  <Ic.x size={13} />
-                </button>
-              </div>
-            )}
-            <div className="side-sub">
-              {rows.map((p) => {
-                const IconC = kindIcon(p.kind);
-                return (
-                  <div className="col-member" key={p.path}>
-                    <button className={"side-item" + (current === p.path ? " active" : "")} onClick={() => nav(p.path)}>
-                      {IconC({ className: "ic", size: 16 })}
-                      <span>{p.title}</span>
-                    </button>
-                    <button className="col-rm" title="Remove from collection" onClick={() => onSetMember(c.id, p.path, "remove")}>
-                      <Ic.x size={12} />
-                    </button>
-                  </div>
-                );
-              })}
-              {!filtering && c.members.length === 0 && (
-                <div className="col-empty">Empty — add pages from a page's header.</div>
-              )}
-            </div>
-          </div>
-        );
-      })}
+function NewCollectionRow({ onAdd }: { onAdd: (name: string) => void }) {
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
+  const save = () => { if (!name.trim()) return; onAdd(name.trim()); setName(""); setAdding(false); };
+  if (!adding) {
+    return <button className="sec-add" onClick={() => setAdding(true)}><Ic.plus size={14} /> New collection</button>;
+  }
+  return (
+    <div className="sec-editor newsec">
+      <input
+        className="sec-input"
+        autoFocus
+        value={name}
+        placeholder="Name, e.g. Europe"
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter") save(); if (e.key === "Escape") setAdding(false); }}
+      />
+      <div className="sec-actions">
+        <span style={{ flex: 1 }} />
+        <button className="sec-cancel" onClick={() => setAdding(false)}>Cancel</button>
+        <button className="sec-done" disabled={!name.trim()} onClick={save}>Add</button>
+      </div>
     </div>
   );
 }
@@ -246,6 +338,8 @@ export function Sidebar({
   onRenameCollection,
   onDeleteCollection,
   onSetMember,
+  onSetCollectionColor,
+  onReorderCollection,
   onIngest,
   onHistory,
   topics,
@@ -266,6 +360,8 @@ export function Sidebar({
   onRenameCollection: (id: string, name: string) => void;
   onDeleteCollection: (id: string) => void;
   onSetMember: (id: string, path: string, op: "add" | "remove") => void;
+  onSetCollectionColor: (id: string, color: string) => void;
+  onReorderCollection: (id: string, dir: number) => void;
   onIngest: () => void;
   onHistory: () => void;
   topics: Topic[];
@@ -284,18 +380,56 @@ export function Sidebar({
   const needle = q.trim().toLowerCase();
   const match = (p: PageSummary) => !needle || p.title.toLowerCase().includes(needle) || p.path.toLowerCase().includes(needle);
 
-  const item = (p: PageSummary) => {
-    const IconC = kindIcon(p.kind);
-    return (
-      <button key={p.path} className={"side-item" + (current === p.path ? " active" : "")} onClick={() => nav(p.path)}>
-        {IconC({ className: "ic", size: 16 })}
-        <span>{p.title}</span>
-      </button>
-    );
+  // Drag bus: a page can be dragged from a Knowledge group into a Collection. Enabled only
+  // when there's at least one collection to drop into.
+  const [dragPath, setDragPath] = useState<string | null>(null);
+  const drag: DragState = { enabled: collections.length > 0, dragPath, onStart: setDragPath, onEnd: () => setDragPath(null) };
+  const onDropPage = (path: string, colId: string) => { setDragPath(null); onSetMember(colId, path, "add"); };
+
+  // Collapsed groups/collections — persisted per topic + id so each workspace remembers its
+  // own layout across reloads. Knowledge groups are keyed "grp:<label>"; collections by id.
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => {
+    try { return JSON.parse(localStorage.getItem("llmwiki-collapsed") || "{}"); } catch { return {}; }
+  });
+  const ckey = (id: string) => activeTopicId + ":" + id;
+  const isCollapsed = (id: string) => !!collapsed[ckey(id)];
+  const persist = (next: Record<string, boolean>) => {
+    try { localStorage.setItem("llmwiki-collapsed", JSON.stringify(next)); } catch { /* storage full/blocked — non-fatal */ }
+    return next;
   };
+  const toggleCollapse = (id: string, val: boolean) =>
+    setCollapsed((prev) => {
+      const next = { ...prev };
+      if (val) next[ckey(id)] = true; else delete next[ckey(id)];
+      return persist(next);
+    });
+  const collapseMany = (ids: string[], val: boolean) =>
+    setCollapsed((prev) => {
+      const next = { ...prev };
+      ids.forEach((id) => { if (val) next[ckey(id)] = true; else delete next[ckey(id)]; });
+      return persist(next);
+    });
 
   const index = pages.find((p) => p.kind === "index");
   const sources = pages.filter((p) => p.group === "raw" && match(p));
+  const byPath = new Map(pages.map((p) => [p.path, p]));
+
+  // Knowledge kind-groups with members present in the active topic (+ search filter).
+  const knowledge = GROUPS.map((g) => ({
+    label: g.label,
+    rows: pages.filter((p) => g.kinds.includes(p.kind) && match(p)),
+  })).filter((g) => g.rows.length > 0);
+
+  // Collections to show, each with its member rows (filtered during search). When searching,
+  // a collection with no matching member is hidden so results stay legible.
+  const shownCollections = collections
+    .map((c) => ({ col: c, rows: c.members.map((m) => byPath.get(m)).filter((p): p is PageSummary => !!p && match(p)) }))
+    .filter(({ rows }) => !needle || rows.length > 0);
+
+  const grpIds = knowledge.map((g) => "grp:" + g.label);
+  const anyGrpCollapsed = grpIds.some(isCollapsed);
+  const collIds = collections.map((c) => c.id);
+  const anyCollCollapsed = collIds.some(isCollapsed);
 
   return (
     <aside className="sidebar">
@@ -326,34 +460,75 @@ export function Sidebar({
         ) : (
           <>
             {index && match(index) && (
-              <div className="side-group">{item(index)}</div>
+              <div className="side-group">
+                <PageRow p={index} current={current} nav={nav} />
+              </div>
             )}
-            <CollectionsZone
-              collections={collections}
-              pages={pages}
-              current={current}
-              filtering={!!needle}
-              nav={nav}
-              match={match}
-              onCreate={onCreateCollection}
-              onRename={onRenameCollection}
-              onDelete={onDeleteCollection}
-              onSetMember={onSetMember}
-            />
-            {GROUPS.map((g) => {
-              const rows = pages.filter((p) => g.kinds.includes(p.kind) && match(p));
-              if (!rows.length) return null;
-              return (
-                <div className="side-group" key={g.label}>
-                  <div className="side-label">{g.label}</div>
-                  <div className="side-sub">{rows.map(item)}</div>
+
+            {/* ===== Collections — the user's private area (placed first) ===== */}
+            <div className="side-area">
+              <div className="area-head">
+                <span className="area-title"><Ic.bookmark size={12} /> Collections</span>
+                {collections.length > 0 && (
+                  <button className="sec-collapse-all" onClick={() => collapseMany(collIds, !anyCollCollapsed)}>
+                    {anyCollCollapsed ? "Expand all" : "Collapse all"}
+                  </button>
+                )}
+              </div>
+              <div className="area-note">Private to you · the wiki doesn't read these</div>
+              {shownCollections.map(({ col, rows }, i) => (
+                <CollectionGroup
+                  key={col.id}
+                  col={col}
+                  rows={rows}
+                  current={current}
+                  filtering={!!needle}
+                  nav={nav}
+                  drag={drag}
+                  onDropPage={onDropPage}
+                  onSetMember={onSetMember}
+                  onRename={onRenameCollection}
+                  onSetColor={onSetCollectionColor}
+                  onReorder={onReorderCollection}
+                  onDelete={onDeleteCollection}
+                  isFirst={i === 0}
+                  isLast={i === shownCollections.length - 1}
+                  collapsed={isCollapsed(col.id)}
+                  onToggle={toggleCollapse}
+                />
+              ))}
+              <NewCollectionRow onAdd={onCreateCollection} />
+            </div>
+
+            {/* ===== Knowledge — the LLM's structure (read-only) ===== */}
+            {knowledge.length > 0 && (
+              <div className="side-area">
+                <div className="area-head">
+                  <span className="area-title"><Ic.layers size={12} /> Knowledge</span>
+                  <button className="sec-collapse-all" onClick={() => collapseMany(grpIds, !anyGrpCollapsed)}>
+                    {anyGrpCollapsed ? "Expand all" : "Collapse all"}
+                  </button>
                 </div>
-              );
-            })}
+                <div className="area-note">Organized by the wiki · read-only</div>
+                {knowledge.map((g) => (
+                  <KnowledgeGroup
+                    key={g.label}
+                    label={g.label}
+                    rows={g.rows}
+                    current={current}
+                    nav={nav}
+                    drag={drag}
+                    collapsed={isCollapsed("grp:" + g.label)}
+                    onToggle={toggleCollapse}
+                  />
+                ))}
+              </div>
+            )}
+
             {sources.length > 0 && (
               <div className="side-group">
                 <div className="side-label">Sources <span style={{ color: "var(--ink-faint)", fontWeight: 500 }}>· raw</span></div>
-                <div className="side-sub">{sources.map(item)}</div>
+                <div className="side-sub">{sources.map((p) => <PageRow key={p.path} p={p} current={current} nav={nav} />)}</div>
               </div>
             )}
           </>

@@ -270,6 +270,10 @@ function collectionsFile(dir: string): string {
   return join(dir, "collections.json");
 }
 
+// Curated mark palette (mirrors the UI's TOPIC_COLORS). New collections cycle through the
+// first colour not already in use, so a fresh set reads as visually distinct out of the box.
+const COLLECTION_COLORS = ["#c2683f", "#3f7d5a", "#3a6ea5", "#6b5bd1", "#b0832c", "#a85470", "#8a5fb0", "#5c6b7a"];
+
 /** Read the stored collections, normalizing away malformed rows. Empty on missing/corrupt. */
 async function readCollections(dir: string): Promise<Collection[]> {
   try {
@@ -277,9 +281,11 @@ async function readCollections(dir: string): Promise<Collection[]> {
     const rows = Array.isArray(parsed.collections) ? parsed.collections : [];
     return rows
       .filter((c): c is Collection => !!c && typeof (c as Collection).id === "string" && typeof (c as Collection).name === "string")
-      .map((c) => ({
+      .map((c, i) => ({
         id: c.id,
         name: c.name,
+        // Tolerate pre-colour files: fall back to a palette colour by position.
+        color: typeof (c as Collection).color === "string" ? (c as Collection).color : COLLECTION_COLORS[i % COLLECTION_COLORS.length],
         members: Array.isArray(c.members) ? c.members.filter((m): m is string => typeof m === "string") : [],
       }));
   } catch {
@@ -315,10 +321,35 @@ export async function createCollection(topicId: string, name: string): Promise<C
   if (!trimmed) throw new Error("collection name is required");
   const dir = await ensureTopicVault(topicId);
   const collections = await readCollections(dir);
-  const created: Collection = { id: newCollectionId(), name: trimmed, members: [] };
+  const used = new Set(collections.map((c) => c.color));
+  const color = COLLECTION_COLORS.find((h) => !used.has(h)) || COLLECTION_COLORS[collections.length % COLLECTION_COLORS.length];
+  const created: Collection = { id: newCollectionId(), name: trimmed, color, members: [] };
   collections.push(created);
   await writeCollections(dir, collections);
   return created;
+}
+
+/** Set a collection's display mark colour (no-op if the id is unknown). */
+export async function setCollectionColor(topicId: string, id: string, color: string): Promise<CollectionsResult> {
+  const dir = await ensureTopicVault(topicId);
+  const collections = await readCollections(dir);
+  const col = collections.find((c) => c.id === id);
+  if (col) col.color = color;
+  await writeCollections(dir, collections);
+  return listCollections(topicId);
+}
+
+/** Move a collection one slot up (dir<0) or down (dir>0) in the display order. */
+export async function reorderCollection(topicId: string, id: string, dir: number): Promise<CollectionsResult> {
+  const vault = await ensureTopicVault(topicId);
+  const collections = await readCollections(vault);
+  const i = collections.findIndex((c) => c.id === id);
+  const j = i + (dir < 0 ? -1 : 1);
+  if (i !== -1 && j >= 0 && j < collections.length) {
+    [collections[i], collections[j]] = [collections[j], collections[i]];
+    await writeCollections(vault, collections);
+  }
+  return listCollections(topicId);
 }
 
 /** Rename a collection (no-op if the id is unknown). Returns the refreshed listing. */

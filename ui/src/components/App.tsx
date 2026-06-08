@@ -119,6 +119,16 @@ export function App() {
     catch (e) { setToast({ msg: `Couldn't update collection: ${(e as Error).message}` }); }
   }, [topicId]);
 
+  const onSetCollectionColor = useCallback(async (id: string, color: string) => {
+    try { setCollections((await api.setCollectionColor(id, color, topicId)).collections); }
+    catch (e) { setToast({ msg: `Couldn't recolour collection: ${(e as Error).message}` }); }
+  }, [topicId]);
+
+  const onReorderCollection = useCallback(async (id: string, dir: number) => {
+    try { setCollections((await api.reorderCollection(id, dir, topicId)).collections); }
+    catch (e) { setToast({ msg: `Couldn't reorder collection: ${(e as Error).message}` }); }
+  }, [topicId]);
+
   const fetchPage = useCallback(async (path: string): Promise<api.PageContent | null> => {
     const hit = cache.current.get(path);
     if (hit) return hit;
@@ -406,6 +416,8 @@ export function App() {
         onRenameCollection={onRenameCollection}
         onDeleteCollection={onDeleteCollection}
         onSetMember={onSetMember}
+        onSetCollectionColor={onSetCollectionColor}
+        onReorderCollection={onReorderCollection}
         onIngest={() => setModal("ingest")}
         onHistory={openHistory}
         topics={topics.topics}
