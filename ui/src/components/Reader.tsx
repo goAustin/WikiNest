@@ -241,7 +241,11 @@ function CollectionGroup({
       }
     : {};
 
-  const showList = !collapsed || canDrop;
+  // Only the collection's own collapse state drives visibility. Crucially we do NOT reveal
+  // lists/hints for every collection the instant a drag starts — that grows the COLLECTIONS
+  // area above the dragged row and the browser cancels the native drag. The hovered target
+  // reveals itself via `over` (+ onDragEnter auto-expand), once the drag is already in flight.
+  const showList = !collapsed;
 
   return (
     <div
@@ -295,8 +299,8 @@ function CollectionGroup({
           {rows.map((p) => (
             <PageRow key={p.path} p={p} current={current} nav={nav} drag={drag} onRemove={(path) => onSetMember(col.id, path, "remove")} />
           ))}
-          {!filtering && col.members.length === 0 && !canDrop && <div className="sec-empty-row">Empty — drag pages here</div>}
-          {canDrop && <div className="drop-hint">Drop to add to “{col.name}”</div>}
+          {!filtering && col.members.length === 0 && !over && <div className="sec-empty-row">Empty — drag pages here</div>}
+          {over && canDrop && <div className="drop-hint">Drop to add to “{col.name}”</div>}
         </div>
       )}
     </div>
