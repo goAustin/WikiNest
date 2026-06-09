@@ -65,6 +65,7 @@ button { font-family: inherit; cursor: pointer; }
   border-right: 1px solid var(--line);
   display: flex; flex-direction: column;
   height: 100%;
+  position: relative; /* positioning context for the floating drop tray */
 }
 .brand {
   display: flex; align-items: center; gap: 10px;
@@ -624,6 +625,66 @@ button { font-family: inherit; cursor: pointer; }
 .side-group.drop-over { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent-line); }
 .side-group.drop-over .sec-name { color: var(--accent-ink) !important; }
 .drop-hint { font-size: 11.5px; color: var(--accent-ink); font-style: italic; padding: 7px 9px; margin: 2px 2px 0; border: 1px dashed var(--accent-line); border-radius: 8px; background: rgba(255,255,255,.4); }
+
+/* Floating drop tray — appears over the sidebar bottom only while a drag is active, so
+   collections are always reachable without scrolling. Absolute (out of flow) so it never
+   reflows the scroll content mid-drag. */
+.drop-tray {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 30;
+  background: var(--raised); border-top: 1px solid var(--accent-line);
+  box-shadow: 0 -6px 18px rgba(60,50,30,.10); padding: 9px 10px 11px;
+  animation: tray-in .14s ease-out;
+}
+@keyframes tray-in { from { transform: translateY(8px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+.drop-tray-label { display: flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-ink); padding: 0 2px 7px; }
+.drop-tray-label svg { color: var(--accent); flex: none; }
+.drop-tray-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 132px; overflow-y: auto; }
+.tray-chip {
+  display: inline-flex; align-items: center; gap: 7px; max-width: 100%;
+  border: 1px solid var(--line-strong); background: var(--paper); border-radius: 20px;
+  padding: 6px 11px; font-size: 12.5px; font-weight: 500; color: var(--ink-soft);
+  cursor: copy; transition: background .1s, border-color .1s, color .1s; user-select: none;
+}
+.tray-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tray-chip.over { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); box-shadow: 0 0 0 3px var(--accent-soft); }
+.tray-chip.here { color: var(--ink-faint); border-style: dashed; cursor: default; }
+.tray-chip.here svg { color: var(--accent); }
+/* The dot/name children must not steal the drop events from the chip. */
+.tray-chip > * { pointer-events: none; }
+
+/* ============ Add-pages picker (bulk filing into a collection) ============ */
+.picker-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(40,34,26,.28); backdrop-filter: blur(1.5px); }
+.picker {
+  position: fixed; z-index: 61; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: min(440px, calc(100vw - 40px)); max-height: min(70vh, 560px);
+  display: flex; flex-direction: column;
+  background: var(--paper); border: 1px solid var(--line-strong); border-radius: 14px;
+  box-shadow: 0 18px 50px rgba(40,34,26,.26);
+}
+.picker-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 14px 10px; }
+.picker-title { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-family: var(--serif, inherit); font-size: 15px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker-x { border: none; background: none; color: var(--ink-faint); width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; flex: none; cursor: pointer; }
+.picker-x:hover { background: var(--raised); color: var(--ink); }
+.picker-search { display: flex; align-items: center; gap: 8px; margin: 0 14px 6px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--raised); }
+.picker-search svg { color: var(--ink-faint); flex: none; }
+.picker-search input { flex: 1; min-width: 0; border: none; background: none; font: inherit; font-size: 13.5px; color: var(--ink); outline: none; }
+.picker-list { flex: 1; overflow-y: auto; padding: 4px 8px; }
+.picker-item { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; border: none; background: none; padding: 8px; border-radius: 9px; color: var(--ink-soft); font-size: 13.5px; cursor: pointer; }
+.picker-item:hover { background: var(--raised); color: var(--ink); }
+.picker-item.on { color: var(--ink); }
+.picker-item .ic { color: var(--ink-faint); flex: none; }
+.picker-item-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker-kind {
+  flex: none; margin-left: 6px; font-size: 9.5px; font-weight: 700; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--accent-ink); background: var(--accent-soft);
+  border: 1px solid var(--accent-line); border-radius: 5px; padding: 2px 6px;
+}
+.picker-kind.entity { color: #6b6152; background: #f1ebdf; border-color: #e3dac9; }
+.picker-check { width: 18px; height: 18px; border-radius: 6px; border: 1.5px solid var(--line-strong); background: var(--paper); display: grid; place-items: center; flex: none; color: #fff; }
+.picker-check.on { background: var(--accent); border-color: var(--accent); }
+.picker-empty { padding: 18px 10px; text-align: center; font-size: 12.5px; color: var(--ink-faint); font-style: italic; }
+.picker-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px 13px; border-top: 1px solid var(--line); }
+.picker-count { font-size: 12px; color: var(--ink-mute); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Page header "Add to collection" chips + menu (the primary organizing affordance). */
 .page-cols { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }

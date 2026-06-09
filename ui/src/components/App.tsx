@@ -69,6 +69,16 @@ export function App() {
   // Cache of fetched page bodies (also feeds the hover-preview summary).
   const cache = useRef<Map<string, api.PageContent>>(new Map());
 
+  // Collection edits are read-modify-write on one JSON file server-side, so rapid concurrent
+  // calls (e.g. multi-ticking the Add-pages picker) would race and drop writes. Funnel every
+  // mutation through a promise chain so each finishes before the next begins.
+  const mutChain = useRef<Promise<unknown>>(Promise.resolve());
+  const serialize = useCallback(<T,>(fn: () => Promise<T>): Promise<T> => {
+    const run = mutChain.current.then(fn, fn);
+    mutChain.current = run.then(() => undefined, () => undefined);
+    return run as Promise<T>;
+  }, []);
+
   const modelName = (id: string) => models.find((m) => m.id === id)?.name ?? id;
   const knownPaths = () => new Set(pages.map((p) => p.path));
 
@@ -93,41 +103,47 @@ export function App() {
   // Each handler updates state from the server's returned (pruned) listing, so the UI
   // always reflects what's actually persisted. Create returns the new row so the caller
   // can immediately add the current page to it.
-  const onCreateCollection = useCallback(async (name: string): Promise<api.Collection | null> => {
-    try {
-      const col = await api.createCollection(name, topicId);
-      await loadCollections();
-      return col;
-    } catch (e) {
-      setToast({ msg: `Couldn't create collection: ${(e as Error).message}` });
-      return null;
-    }
-  }, [topicId, loadCollections]);
+  const onCreateCollection = useCallback((name: string): Promise<api.Collection | null> =>
+    serialize(async () => {
+      try {
+        const col = await api.createCollection(name, topicId);
+        await loadCollections();
+        return col;
+      } catch (e) {
+        setToast({ msg: `Couldn't create collection: ${(e as Error).message}` });
+        return null;
+      }
+    }), [topicId, loadCollections, serialize]);
 
-  const onRenameCollection = useCallback(async (id: string, name: string) => {
-    try { setCollections((await api.renameCollection(id, name, topicId)).collections); }
-    catch (e) { setToast({ msg: `Rename failed: ${(e as Error).message}` }); }
-  }, [topicId]);
+  const onRenameCollection = useCallback((id: string, name: string) =>
+    serialize(async () => {
+      try { setCollections((await api.renameCollection(id, name, topicId)).collections); }
+      catch (e) { setToast({ msg: `Rename failed: ${(e as Error).message}` }); }
+    }), [topicId, serialize]);
 
-  const onDeleteCollection = useCallback(async (id: string) => {
-    try { setCollections((await api.deleteCollection(id, topicId)).collections); }
-    catch (e) { setToast({ msg: `Delete failed: ${(e as Error).message}` }); }
-  }, [topicId]);
+  const onDeleteCollection = useCallback((id: string) =>
+    serialize(async () => {
+      try { setCollections((await api.deleteCollection(id, topicId)).collections); }
+      catch (e) { setToast({ msg: `Delete failed: ${(e as Error).message}` }); }
+    }), [topicId, serialize]);
 
-  const onSetMember = useCallback(async (id: string, path: string, op: "add" | "remove") => {
-    try { setCollections((await api.setCollectionMember(id, path, op, topicId)).collections); }
-    catch (e) { setToast({ msg: `Couldn't update collection: ${(e as Error).message}` }); }
-  }, [topicId]);
+  const onSetMember = useCallback((id: string, path: string, op: "add" | "remove") =>
+    serialize(async () => {
+      try { setCollections((await api.setCollectionMember(id, path, op, topicId)).collections); }
+      catch (e) { setToast({ msg: `Couldn't update collection: ${(e as Error).message}` }); }
+    }), [topicId, serialize]);
 
-  const onSetCollectionColor = useCallback(async (id: string, color: string) => {
-    try { setCollections((await api.setCollectionColor(id, color, topicId)).collections); }
-    catch (e) { setToast({ msg: `Couldn't recolour collection: ${(e as Error).message}` }); }
-  }, [topicId]);
+  const onSetCollectionColor = useCallback((id: string, color: string) =>
+    serialize(async () => {
+      try { setCollections((await api.setCollectionColor(id, color, topicId)).collections); }
+      catch (e) { setToast({ msg: `Couldn't recolour collection: ${(e as Error).message}` }); }
+    }), [topicId, serialize]);
 
-  const onReorderCollection = useCallback(async (id: string, dir: number) => {
-    try { setCollections((await api.reorderCollection(id, dir, topicId)).collections); }
-    catch (e) { setToast({ msg: `Couldn't reorder collection: ${(e as Error).message}` }); }
-  }, [topicId]);
+  const onReorderCollection = useCallback((id: string, dir: number) =>
+    serialize(async () => {
+      try { setCollections((await api.reorderCollection(id, dir, topicId)).collections); }
+      catch (e) { setToast({ msg: `Couldn't reorder collection: ${(e as Error).message}` }); }
+    }), [topicId, serialize]);
 
   const fetchPage = useCallback(async (path: string): Promise<api.PageContent | null> => {
     const hit = cache.current.get(path);

@@ -188,6 +188,7 @@ function KnowledgeGroup({
 function CollectionGroup({
   col,
   rows,
+  allPages,
   current,
   filtering,
   nav,
@@ -206,6 +207,8 @@ function CollectionGroup({
   col: Collection;
   /** Member pages that pass the active search (all members when not filtering). */
   rows: PageSummary[];
+  /** Every page in the topic — the candidate pool for the "Add pages" picker. */
+  allPages: PageSummary[];
   current: string;
   filtering: boolean;
   nav: (path: string) => void;
@@ -224,6 +227,7 @@ function CollectionGroup({
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(col.name);
   const [over, setOver] = useState(false);
+  const [picking, setPicking] = useState(false);
 
   const open = () => { setName(col.name); setEditing(true); };
   const commit = () => { if (name.trim()) onRename(col.id, name.trim()); setEditing(false); };
@@ -260,6 +264,7 @@ function CollectionGroup({
             <span className="sec-name">{col.name}</span>
           </button>
           <span className="sec-count">{col.members.length}</span>
+          <button className="sec-edit" title="Add pages" onClick={() => setPicking(true)}><Ic.plus size={14} /></button>
           <button className="sec-edit" title="Manage collection" onClick={open}><Ic.pencil size={13} /></button>
         </div>
       ) : (
@@ -299,11 +304,79 @@ function CollectionGroup({
           {rows.map((p) => (
             <PageRow key={p.path} p={p} current={current} nav={nav} drag={drag} onRemove={(path) => onSetMember(col.id, path, "remove")} />
           ))}
-          {!filtering && col.members.length === 0 && !over && <div className="sec-empty-row">Empty — drag pages here</div>}
+          {!filtering && col.members.length === 0 && !over && <div className="sec-empty-row">Empty — ＋ Add pages, or drag here</div>}
           {over && canDrop && <div className="drop-hint">Drop to add to “{col.name}”</div>}
         </div>
       )}
+      {picking && (
+        <AddPagesPicker col={col} allPages={allPages} onSetMember={onSetMember} onClose={() => setPicking(false)} />
+      )}
     </div>
+  );
+}
+
+// ---- "Add pages" picker: a searchable, multi-toggle list of every page in the topic, for
+// filing many pages into a collection at once (the scalable alternative to dragging one by
+// one). Toggling is live and only edits the reference list — pages are never moved/copied. ----
+function AddPagesPicker({
+  col,
+  allPages,
+  onSetMember,
+  onClose,
+}: {
+  col: Collection;
+  allPages: PageSummary[];
+  onSetMember: (id: string, path: string, op: "add" | "remove") => void;
+  onClose: () => void;
+}) {
+  const [q, setQ] = useState("");
+  const needle = q.trim().toLowerCase();
+  // Only real content pages are filable: skip the structural index.md (kind "index") and
+  // log.md (kind "log"), and the immutable raw sources (group "raw").
+  const candidates = allPages.filter(
+    (p) =>
+      p.kind !== "index" && p.kind !== "log" && p.group !== "raw" &&
+      (!needle || p.title.toLowerCase().includes(needle) || p.path.toLowerCase().includes(needle)),
+  );
+  const members = new Set(col.members);
+
+  return (
+    <>
+      <div className="picker-backdrop" onClick={onClose} />
+      <div className="picker" role="dialog" aria-label={`Add pages to ${col.name}`}>
+        <div className="picker-head">
+          <span className="picker-title"><span className="coll-dot" style={{ background: col.color }} /> Add pages to {col.name}</span>
+          <button className="picker-x" title="Done" onClick={onClose}><Ic.x size={15} /></button>
+        </div>
+        <div className="picker-search">
+          <Ic.search />
+          <input autoFocus placeholder="Search pages…" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        <div className="picker-list">
+          {candidates.map((p) => {
+            const IconC = kindIcon(p.kind);
+            const on = members.has(p.path);
+            return (
+              <button
+                key={p.path}
+                className={"picker-item" + (on ? " on" : "")}
+                onClick={() => onSetMember(col.id, p.path, on ? "remove" : "add")}
+              >
+                <span className={"picker-check" + (on ? " on" : "")}>{on && <Ic.check size={12} />}</span>
+                {IconC({ className: "ic", size: 15 })}
+                <span className="picker-item-title">{p.title}</span>
+                <span className={"picker-kind " + p.kind}>{kindLabel(p.kind)}</span>
+              </button>
+            );
+          })}
+          {candidates.length === 0 && <div className="picker-empty">No pages match “{q}”.</div>}
+        </div>
+        <div className="picker-foot">
+          <span className="picker-count">{col.members.length} in “{col.name}”</span>
+          <button className="sec-done" onClick={onClose}>Done</button>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -485,6 +558,7 @@ export function Sidebar({
                   key={col.id}
                   col={col}
                   rows={rows}
+                  allPages={pages}
                   current={current}
                   filtering={!!needle}
                   nav={nav}
@@ -542,7 +616,50 @@ export function Sidebar({
         <button className="foot-btn primary" onClick={onIngest}><Ic.plus size={15} /> Add source</button>
         <button className="foot-btn" onClick={onHistory} title="History & undo"><Ic.clock size={15} /></button>
       </div>
+      {/* Floating drop tray: while dragging, collections dock here as always-reachable targets
+          so you never have to scroll the (possibly long) page list to find the one you want.
+          It's an absolute overlay — it doesn't grow the scroll flow, so it can't cancel the
+          in-flight drag (see the showList note in CollectionGroup). */}
+      {dragPath && collections.length > 0 && (
+        <div className="drop-tray" role="group" aria-label="Drop into a collection">
+          <div className="drop-tray-label"><Ic.bookmark size={12} /> Drop into a collection</div>
+          <div className="drop-tray-chips">
+            {collections.map((c) => (
+              <TrayChip key={c.id} col={c} dragPath={dragPath} onDropPage={onDropPage} />
+            ))}
+          </div>
+        </div>
+      )}
     </aside>
+  );
+}
+
+// ---- A single drop target in the floating tray. Shows a check + dims when the dragged page
+// is already a member (no-op drop). ----
+function TrayChip({
+  col,
+  dragPath,
+  onDropPage,
+}: {
+  col: Collection;
+  dragPath: string;
+  onDropPage: (path: string, colId: string) => void;
+}) {
+  const [over, setOver] = useState(false);
+  const alreadyHere = col.members.includes(dragPath);
+  return (
+    <div
+      className={"tray-chip" + (alreadyHere ? " here" : "") + (over && !alreadyHere ? " over" : "")}
+      onDragOver={alreadyHere ? undefined : (e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }}
+      onDragEnter={alreadyHere ? undefined : () => setOver(true)}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false); }}
+      onDrop={alreadyHere ? undefined : (e) => { e.preventDefault(); const path = e.dataTransfer.getData("text/plain"); if (path) onDropPage(path, col.id); setOver(false); }}
+      title={alreadyHere ? `Already in ${col.name}` : `Add to ${col.name}`}
+    >
+      <span className="coll-dot" style={{ background: col.color }} />
+      <span className="tray-chip-name">{col.name}</span>
+      {alreadyHere && <Ic.check size={12} />}
+    </div>
   );
 }
 
