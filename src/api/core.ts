@@ -12,6 +12,7 @@ import { mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, relative, sep } from "node:path";
 import type { AgentEvent } from "../agent/loop.js";
+import { runAgentQuery } from "../agent/queryAgent.js";
 import { ensureRepo, history as gitHistory, undoLast } from "../git/repo.js";
 import { ingest as ingestOp } from "../ops/ingest.js";
 import { fileAnswer as fileAnswerOp } from "../ops/fileAnswer.js";
@@ -19,7 +20,7 @@ import { KbIndex } from "../search/bm25.js";
 import { runQuery, CANNOT_CONFIRM_MESSAGE, NOT_INDEXED_MESSAGE } from "../search/query.js";
 import { rebuildIndex } from "../search/reindex.js";
 import { DEFAULT_TOPIC, deleteTopicVault, ensureTopicVault } from "../workspace.js";
-import { DEFAULT_MODEL, MODELS, PROVIDERS, probeLocal, type LocalProbe } from "../model/registry.js";
+import { DEFAULT_MODEL, MODELS, modelById, PROVIDERS, probeLocal, type LocalProbe } from "../model/registry.js";
 import { COLLECTION_COLORS, newCollectionId, readCollections, writeCollections } from "./collections.js";
 import type {
   Collection,
@@ -33,6 +34,7 @@ import type {
   PageSummary,
   ProvidersResult,
   QueryResult,
+  QuerySource,
   UndoResult,
   UploadResult,
 } from "./types.js";
@@ -159,13 +161,58 @@ export interface QueryOpts {
   signal?: AbortSignal;
 }
 
+const QUERY_TOP_K = 3; // matches runQuery's default top-k
+
+/** Whole-word, case-insensitive: does the question name any of the user's collections? */
+function mentionsCollection(question: string, names: string[]): boolean {
+  return names.some((name) => {
+    const esc = name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return esc.length > 0 && new RegExp(`\\b${esc}\\b`, "i").test(question);
+  });
+}
+
+/** The pages an agentic answer read, as query sources (skip the orientation/log files). */
+function agentSources(readPaths: string[]): QuerySource[] {
+  const seen = new Set<string>();
+  const out: QuerySource[] = [];
+  for (const p of readPaths) {
+    if (!p.startsWith("wiki/") || p === "wiki/index.md" || p === "wiki/log.md" || seen.has(p)) continue;
+    seen.add(p);
+    out.push({ source: p });
+  }
+  return out;
+}
+
 /**
- * Answer `question` from the wiki. Read-only: never mutates the vault. `grounded`
- * is false for the two short-circuits (not-indexed / refusal), true otherwise.
+ * Answer `question` from the wiki. Read-only: never mutates the vault. Routes between the fast
+ * BM25 path and the tool-using agent: a question that names a collection — or that BM25 can't
+ * match at all — goes to the agent (which can resolve collections and follow links), but only
+ * if the model can use tools. `grounded` is false for the BM25 short-circuits (not-indexed /
+ * refusal) and for an empty agentic answer.
  */
 export async function query(topicId: string, question: string, opts: QueryOpts = {}): Promise<QueryResult> {
   const dir = await ensureTopicVault(topicId);
   const index = await loadIndex(dir);
+
+  // Empty index → keep the BM25 "not indexed" guidance (the agent has nothing to read either).
+  if (index.sections.length > 0) {
+    const names = (await readCollections(dir)).map((c) => c.name);
+    const toolCapable = modelById(opts.model ?? DEFAULT_MODEL)?.tools !== false;
+    const goAgent =
+      toolCapable && (mentionsCollection(question, names) || index.search(question, QUERY_TOP_K).length === 0);
+
+    if (goAgent) {
+      const { answer, readPaths } = await runAgentQuery(dir, question, {
+        onDelta: opts.onDelta,
+        ...(opts.model ? { model: opts.model } : {}),
+        ...(opts.signal ? { signal: opts.signal } : {}),
+        collections: names,
+      });
+      const sources = agentSources(readPaths);
+      return { answer, grounded: answer.trim() !== "" && sources.length > 0, sources };
+    }
+  }
+
   const { answer, sources } = await runQuery(index, question, {
     onDelta: opts.onDelta,
     ...(opts.model ? { model: opts.model } : {}),

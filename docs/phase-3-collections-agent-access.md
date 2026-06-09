@@ -39,10 +39,11 @@ the **name → members** mapping that lives in the LLM-invisible `collections.js
   `[[wikilinks]]` as it already does. Names give the agent the vocabulary; the tool keeps
   membership out of every prompt so context doesn't grow with the collection count.
 
-- **The product UI ask box is unchanged.** It uses `core.query` → `runQuery` (BM25 + one
-  grounded model call, **no tools**), a separate path from the agentic chat. This feature
-  is therefore reachable from the **CLI chat** (`npm run agent`), not the UI ask box.
-  Wiring an agentic ask into the UI is a larger, separate piece and is **out of scope**.
+- **The product UI ask box is unchanged *(in the foundation).*** It used `core.query` →
+  `runQuery` (BM25 + one grounded model call, **no tools**), so the foundation was reachable
+  only from the **CLI chat** (`npm run agent`). **Superseded by the follow-on below** —
+  "[Routing the ask path through the agent](#routing-the-ask-path-through-the-agent-follow-on)"
+  — which makes `core.query` a router so the ask box reaches the agent automatically.
 
 - **Read-only enforced in code, not by obscurity.** Once the agent is told collections
   exist, the old "invisible by construction" protection no longer covers `collections.json`.
@@ -107,6 +108,84 @@ existing ghost-prune — unchanged here.)
 - `ToolRegistry(tools = ALL_TOOLS)` already accepts a custom list — `registry.ts:25`.
 - Write-guard pattern — `isImmutableSource` + denies in `write.ts:65` / `edit.ts:75`.
 - `querySystemPrompt` + `PromptOptions` — `src/agent/systemPrompt.ts`.
+
+## Routing the ask path through the agent (follow-on)
+
+The foundation above left the product ask box on BM25, so "Compare the companies in
+`COMPANIES`" returned the `CANNOT_CONFIRM_MESSAGE` refusal there. This follow-on makes
+`core.query` a **router**: simple lookups stay on the fast BM25 path; questions that need
+tools go to a read-only agentic path. Both return the same `QueryResult { answer, grounded,
+sources }`, so the SSE endpoint (`/api/query`) and the UI are untouched.
+
+> **Context — why a router, not "always agent".** BM25 + one model call is fast, cheap, and
+> gives ranked, scored sources; it's the right tool for "When was Ada Lovelace born?". The
+> agent is multi-turn (several model calls) and only it can resolve a collection name or
+> follow links across pages. Routing keeps the cheap path cheap and pays for the agent only
+> when the question actually needs it.
+
+### Decisions
+
+- **Heuristic routing, no extra model call.** `core.query` picks the path from the prompt:
+  (1) the question names a known collection → **agent** (BM25 searches page *content*, so it
+  structurally can't resolve a collection *name*); (2) otherwise run BM25, and if it would
+  refuse with **zero hits**, **escalate to the agent** instead of returning the refusal;
+  (3) a model that can't use tools (`tools: false`) → always BM25.
+
+> **Call-out — why not an LLM classifier.** A classifier would add a model call (latency +
+> cost) to *every* question and need a configured tool-capable model. The two deterministic
+> signals — a collection name appears, or BM25 finds nothing — cover the cases that actually
+> need the agent, for free. Mis-routing to the agent is cheap (it answers general questions
+> fine); the zero-hit escalation backstops the reverse mistake.
+
+- **The agentic query is the read-only subset of an operation.** It reuses `runAgent` with
+  `writesAllowed: false` and a read-only tool set (`QUERY_TOOLS` = read/list/glob/grep +
+  `task_list_collections`) — no commit, no write/path tracking (unlike `runOperation`). The
+  system prompt is the same collections-aware `querySystemPrompt({ collections })`.
+
+- **Sources = pages the agent read.** `FileState` already records every `task_read`; the
+  agentic path reports those (minus `index.md`/`log.md`) as sources. `QuerySource.heading`,
+  `score`, and `content` become optional — the UI already null-guards them, so a payload
+  with only `source` renders as title + path with **no UI change**.
+
+> **Call-out — agentic sources are coarser than BM25's, by design.** No per-section score,
+> heading, or snippet, and inline citation-number linking is approximate (the agent cites
+> `(wiki/Foo.md)`, a different format than BM25's `file#heading`). Accepted for v1: the
+> sources box still lists the right pages and they're clickable. Refine later if it matters.
+
+### Implementation
+
+6. **Expose reads — `src/agent/fileState.ts`.** Add `reads(): string[]` (enumerate the
+   existing private read-set; `task_read` already calls `markRead`).
+7. **Read-only tool set — `src/agent/tools/registry.ts`.** Add `export const QUERY_TOOLS =
+   [readTool, listTool, globTool, grepTool, listCollectionsTool]`. `ALL_TOOLS` stays as-is
+   (still excludes the collections tool, so ingest/file-answer are unaffected).
+8. **Agentic query driver — `src/agent/queryAgent.ts` (new).** `runAgentQuery(root, question,
+   opts) → { answer, readPaths }`: build a read-only `ctx`, `new ToolRegistry(QUERY_TOOLS)`,
+   `querySystemPrompt({ collections })`, drive `runAgent` (bounded `maxTurns`/`maxTokens`),
+   forward `text_delta` to `onDelta`, take the final answer via `textOf`, return
+   `fileState.reads()` relativized.
+9. **Router — `src/api/core.ts` `query()`.** Keep the index load + `NOT_INDEXED` path; then
+   compute `goAgent = toolCapable && (mentionsCollection(question, names) ||
+   index.search(question, K).length === 0)`. If so, call `runAgentQuery`, map `readPaths` →
+   `sources`, set `grounded = answer non-empty && sources.length > 0`; else delegate to
+   `runQuery` as today. `mentionsCollection` = case-insensitive whole-word match on the
+   topic's collection names.
+10. **Optional fields — `src/api/types.ts`.** Make `QuerySource.{heading,score,content}`
+    optional.
+11. **CLI parity — `scripts/ask.ts`.** Call `core.query(...)` instead of `runQuery` so
+    `npm run ask` is routed too.
+
+### Verification (routing)
+
+- `npm run ask -- "Compare the companies in COMPANIES."` → routes to the agent, calls
+  `task_list_collections`, reads BYD/OpenAI/Tesla, answers (no refusal); sources list those
+  pages.
+- `npm run ask -- "When was Ada Lovelace born?"` → BM25 fast path, one cited answer.
+- `npm run ask -- "How do my universities relate?"` → no collection name, ~zero BM25 hits →
+  escalates to the agent.
+- Same three via the UI ask box (`npm run serve` + UI dev server): streaming works, the answer
+  renders, the sources box appears.
+- A `tools:false` model on a collection question stays on BM25 (no crash).
 
 ## Verification
 

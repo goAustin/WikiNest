@@ -17,6 +17,11 @@ export class FileState {
     return this.read.has(absPath);
   }
 
+  /** Every absolute path read this session (e.g. to report which pages an answer used). */
+  reads(): string[] {
+    return [...this.read];
+  }
+
   /** Forget a path (e.g. after it is deleted). */
   forget(absPath: string): void {
     this.read.delete(absPath);

@@ -6,6 +6,7 @@ import { editTool } from "./edit.js";
 import { globTool } from "./glob.js";
 import { grepTool } from "./grep.js";
 import { listTool } from "./list.js";
+import { listCollectionsTool } from "./listCollections.js";
 import { readTool } from "./read.js";
 import { toToolDef, type Tool } from "./types.js";
 import { writeTool } from "./write.js";
@@ -18,6 +19,19 @@ export const ALL_TOOLS: readonly Tool[] = [
   grepTool,
   writeTool,
   editTool,
+];
+
+/**
+ * Read-only tool set for the agentic query path (collections-aware ask). No write/edit; adds
+ * `task_list_collections` so the agent can expand a collection name into its member pages.
+ * Kept separate from `ALL_TOOLS` so ingest/file-answer never gain the collections tool.
+ */
+export const QUERY_TOOLS: readonly Tool[] = [
+  readTool,
+  listTool,
+  globTool,
+  grepTool,
+  listCollectionsTool,
 ];
 
 export class ToolRegistry {

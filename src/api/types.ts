@@ -46,12 +46,16 @@ export interface PageContent extends PageSummary {
   markdown: string;
 }
 
-/** One cited source backing a query answer (assembled from the BM25 ranking). */
+/**
+ * One source backing a query answer. The BM25 path fills every field (assembled from the
+ * ranking); the agentic path supplies only `source` (the page it read) — the rest are optional
+ * and the UI null-guards them.
+ */
 export interface QuerySource {
-  source: string; // "file.md#heading" id
-  heading: string;
-  score: number;
-  content: string; // first ~240 chars of the section
+  source: string; // BM25: "file.md#heading" id · agent: "wiki/Page.md" path
+  heading?: string;
+  score?: number;
+  content?: string; // first ~240 chars of the section (BM25 only)
 }
 
 export interface QueryResult {

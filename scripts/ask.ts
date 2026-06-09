@@ -1,12 +1,10 @@
-// `pnpm ask "question"` — answer a question from the persisted KB index using the
-// single-shot BM25 RAG pipeline. Mirrors the reference markdown_kb `POST /chat`
-// plus its startup `load_index_json` (loads `.kb/index.json` at process start).
+// `pnpm ask "question"` — answer a question from the wiki. Goes through `core.query`, the
+// same router the UI uses: simple lookups take the fast BM25 path; questions that name a
+// Collection (or that BM25 can't match) are escalated to the tool-using agent.
 
 import "dotenv/config";
-import { join } from "node:path";
-import { KbIndex } from "../src/search/bm25.js";
-import { runQuery } from "../src/search/query.js";
-import { ensureWorkspace, workspaceRoot } from "../src/workspace.js";
+import { query } from "../src/api/core.js";
+import { DEFAULT_TOPIC } from "../src/workspace.js";
 
 async function main(): Promise<void> {
   const question = process.argv.slice(2).join(" ").trim();
@@ -15,21 +13,10 @@ async function main(): Promise<void> {
     process.exit(2);
   }
 
-  const root = await ensureWorkspace(workspaceRoot());
-  const indexPath = join(root, ".kb", "index.json");
-
-  const index = await KbIndex.load(indexPath);
-  if (!index) {
-    process.stderr.write(
-      `No index at ${indexPath}. Run \`pnpm kb:index\` first.\n`,
-    );
-    process.exit(1);
-  }
-
-  // Stream the model's answer live; the short-circuit paths (not-indexed /
-  // refusal) don't fire onDelta, so print their returned answer instead.
+  // Stream the answer live; the short-circuit paths (not-indexed / refusal) don't fire
+  // onDelta, so print their returned answer instead.
   let streamed = false;
-  const { answer, sources } = await runQuery(index, question, {
+  const { answer, sources } = await query(DEFAULT_TOPIC, question, {
     onDelta: (text) => {
       streamed = true;
       process.stdout.write(text);
@@ -42,7 +29,7 @@ async function main(): Promise<void> {
   if (sources.length > 0) {
     process.stderr.write("\nSources:\n");
     for (const s of sources) {
-      process.stderr.write(`  ${s.source}  (score=${s.score})\n`);
+      process.stderr.write(`  ${s.source}${s.score != null ? `  (score=${s.score})` : ""}\n`);
     }
   }
 }
