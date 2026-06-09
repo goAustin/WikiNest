@@ -18,8 +18,10 @@ import { FileState } from "../src/agent/fileState.js";
 import { runAgent, type AgentEvent } from "../src/agent/loop.js";
 import { userText, type LoopMessage } from "../src/agent/messages.js";
 import { querySystemPrompt } from "../src/agent/systemPrompt.js";
-import { ToolRegistry } from "../src/agent/tools/registry.js";
+import { ALL_TOOLS, ToolRegistry } from "../src/agent/tools/registry.js";
+import { listCollectionsTool } from "../src/agent/tools/listCollections.js";
 import type { ToolContext } from "../src/agent/tools/types.js";
+import { readCollections } from "../src/api/collections.js";
 import { ensureWorkspace, workspaceRoot } from "../src/workspace.js";
 
 interface Cli {
@@ -90,7 +92,9 @@ async function runOnce(
   try {
     const gen = runAgent(
       provider,
-      new ToolRegistry(),
+      // Chat gets the read-only collections tool on top of the shared set; the write
+      // ops (runOperation) deliberately do not — they can't act on collections.
+      new ToolRegistry([...ALL_TOOLS, listCollectionsTool]),
       ctx,
       systemPrompt,
       messages,
@@ -122,7 +126,8 @@ async function main(): Promise<void> {
     fileState: new FileState(),
     writesAllowed: cli.writesAllowed,
   };
-  const systemPrompt = querySystemPrompt();
+  const collections = (await readCollections(root)).map((c) => c.name);
+  const systemPrompt = querySystemPrompt({ collections });
   const messages: LoopMessage[] = [];
 
   if (cli.question !== null) {

@@ -5,7 +5,7 @@
 // (agent-loop-skeleton §2). Requires the file to have been read this session.
 
 import { readFile, writeFile } from "node:fs/promises";
-import { isImmutableSource, resolveInRoot } from "./paths.js";
+import { isImmutableSource, isReadOnlySidecar, resolveInRoot } from "./paths.js";
 import type { Tool, ToolContext } from "./types.js";
 
 interface EditInput {
@@ -76,6 +76,12 @@ export const editTool: Tool = {
       return {
         valid: false,
         message: "raw/ is immutable: sources cannot be modified. Edit the summary page in wiki/ instead.",
+      };
+    }
+    if (isReadOnlySidecar(rel)) {
+      return {
+        valid: false,
+        message: "collections.json is read-only — collections are managed by the user, not the agent.",
       };
     }
     if (!ctx.fileState.hasRead(abs)) {

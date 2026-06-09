@@ -40,3 +40,13 @@ export function resolveInRoot(root: string, input: string): ResolvedPath {
 export function isImmutableSource(rel: string): boolean {
   return rel.split(/[\\/]/)[0] === "raw";
 }
+
+/**
+ * True if a root-relative path is the Collections sidecar (`collections.json`). It is the
+ * user's own display-only page-grouping data — the agent may read it (via
+ * `task_list_collections`) but must never write it. Enforced in the write/edit tools
+ * regardless of `writesAllowed`, mirroring `isImmutableSource`.
+ */
+export function isReadOnlySidecar(rel: string): boolean {
+  return rel === "collections.json";
+}

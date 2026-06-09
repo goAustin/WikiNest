@@ -7,7 +7,6 @@
 // only mutators and each is one reversible commit; raw/ is immutable; the BM25 index
 // is rebuilt by the ops themselves (and by undo here) so reads never see stale state.
 
-import { randomUUID } from "node:crypto";
 import type { Dirent } from "node:fs";
 import { mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -21,6 +20,7 @@ import { runQuery, CANNOT_CONFIRM_MESSAGE, NOT_INDEXED_MESSAGE } from "../search
 import { rebuildIndex } from "../search/reindex.js";
 import { DEFAULT_TOPIC, deleteTopicVault, ensureTopicVault } from "../workspace.js";
 import { DEFAULT_MODEL, MODELS, PROVIDERS, probeLocal, type LocalProbe } from "../model/registry.js";
+import { COLLECTION_COLORS, newCollectionId, readCollections, writeCollections } from "./collections.js";
 import type {
   Collection,
   CollectionsResult,
@@ -275,42 +275,6 @@ export async function deleteTopic(topicId: string): Promise<{ deleted: boolean }
 // never enter operation history or undo. They REFERENCE pages by path; the pages, their
 // `kind`, and the LLM's view of the vault are untouched. Storage is read-modify-write —
 // fine for a single local user. A missing/corrupt file reads as empty (purely additive).
-
-function collectionsFile(dir: string): string {
-  return join(dir, "collections.json");
-}
-
-// Curated mark palette (mirrors the UI's TOPIC_COLORS). New collections cycle through the
-// first colour not already in use, so a fresh set reads as visually distinct out of the box.
-const COLLECTION_COLORS = ["#c2683f", "#3f7d5a", "#3a6ea5", "#6b5bd1", "#b0832c", "#a85470", "#8a5fb0", "#5c6b7a"];
-
-/** Read the stored collections, normalizing away malformed rows. Empty on missing/corrupt. */
-async function readCollections(dir: string): Promise<Collection[]> {
-  try {
-    const parsed = JSON.parse(await readFile(collectionsFile(dir), "utf8")) as { collections?: unknown };
-    const rows = Array.isArray(parsed.collections) ? parsed.collections : [];
-    return rows
-      .filter((c): c is Collection => !!c && typeof (c as Collection).id === "string" && typeof (c as Collection).name === "string")
-      .map((c, i) => ({
-        id: c.id,
-        name: c.name,
-        // Tolerate pre-colour files: fall back to a palette colour by position.
-        color: typeof (c as Collection).color === "string" ? (c as Collection).color : COLLECTION_COLORS[i % COLLECTION_COLORS.length],
-        members: Array.isArray(c.members) ? c.members.filter((m): m is string => typeof m === "string") : [],
-      }));
-  } catch {
-    return [];
-  }
-}
-
-async function writeCollections(dir: string, collections: Collection[]): Promise<void> {
-  await writeFile(collectionsFile(dir), JSON.stringify({ collections }, null, 2) + "\n", "utf8");
-}
-
-/** Stable, collision-resistant id; paths and names can change, this doesn't. */
-function newCollectionId(): string {
-  return "col-" + randomUUID().slice(0, 8);
-}
 
 /**
  * The topic's collections, with members pruned to pages that still exist (a page the

@@ -6,10 +6,26 @@
 export interface PromptOptions {
   /** Directory (relative to root) the wiki lives in. */
   wikiDir?: string;
+  /**
+   * Names of the user's Collections (display-only page groupings), surfaced ambiently so
+   * the agent knows the vocabulary and can expand a name via `task_list_collections`.
+   */
+  collections?: string[];
 }
 
 export function querySystemPrompt(opts: PromptOptions = {}): string {
   const wikiDir = opts.wikiDir ?? "wiki";
+  const collections = opts.collections ?? [];
+  const collectionsSection = collections.length
+    ? `
+
+The user has grouped some pages into named **Collections** — their own display-only
+layer over the wiki:
+${collections.map((n) => `- \`${n}\``).join("\n")}
+When a question refers to a collection by name, call \`task_list_collections\` to get its
+member pages, then \`task_read\` those pages (and follow their \`[[links]]\`) to answer.
+Collections are the user's — read them, but never try to change them.`
+    : "";
   return `You are the query agent for a local markdown wiki. You answer the user's
 question using ONLY what you can find in the wiki, and you ground every claim in a
 citation to the source page.
@@ -20,7 +36,7 @@ The wiki lives in \`${wikiDir}/\`. Pages are markdown. Two special files:
 - \`${wikiDir}/log.md\` — an append-only history of operations (rarely needed for answers).
 Pages link to each other with \`[[Page Name]]\` wikilinks. A wikilink \`[[Foo]]\`
 points to the file \`${wikiDir}/Foo.md\`. The wikilinks are the knowledge graph —
-follow them.
+follow them.${collectionsSection}
 
 Your tools (filesystem, read-only for answering):
 - \`task_read\` — read a page.
