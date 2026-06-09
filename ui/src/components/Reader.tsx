@@ -428,6 +428,7 @@ export function Sidebar({
   onRenameTopic,
   onAddTopic,
   onSetTopicColor,
+  onDeleteTopic,
 }: {
   pages: PageSummary[];
   current: string;
@@ -452,6 +453,7 @@ export function Sidebar({
   onRenameTopic: (id: string, name: string) => void;
   onAddTopic: (name: string) => void;
   onSetTopicColor: (id: string, color: string) => void;
+  onDeleteTopic: (id: string) => void;
 }) {
   const [q, setQ] = useState("");
   const needle = q.trim().toLowerCase();
@@ -523,6 +525,7 @@ export function Sidebar({
         onRename={onRenameTopic}
         onAdd={onAddTopic}
         onSetColor={onSetTopicColor}
+        onDelete={onDeleteTopic}
       />
       <div className="side-search">
         <Ic.search />

@@ -161,6 +161,14 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     return send(res, 200, await core.reorderCollection(topicOf(body.topic), id, dir));
   }
 
+  // ---- topics (delete a whole workspace vault — irreversible; `default` is protected) ----
+  if (method === "POST" && path === "/api/topics/delete") {
+    const body = await readJson(req);
+    const id = str(body.topic);
+    if (!id) return send(res, 400, { error: "missing topic" });
+    return send(res, 200, await core.deleteTopic(id));
+  }
+
   // Stage uploaded file bytes (drag/drop or picker) to a temp path, then the client
   // feeds that path to /api/ingest. Filename rides in ?name=; body is the raw bytes.
   if (method === "POST" && path === "/api/upload") {

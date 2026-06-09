@@ -145,6 +145,23 @@ export function App() {
       catch (e) { setToast({ msg: `Couldn't reorder collection: ${(e as Error).message}` }); }
     }), [topicId, serialize]);
 
+  // Permanently delete a topic: drop the server-side vault, then its client-side metadata.
+  // useTopics.deleteTopic falls back to the default topic if the deleted one was active,
+  // which re-keys loadPages/loadCollections and reloads the new active topic. The default
+  // topic isn't deletable. Order the API call first so a failure leaves the topic intact.
+  const onDeleteTopic = useCallback((id: string) => {
+    const name = topics.topics.find((t) => t.id === id)?.name ?? "topic";
+    void (async () => {
+      try {
+        await api.deleteTopic(id);
+        topics.deleteTopic(id);
+        setToast({ msg: `Deleted "${name}"` });
+      } catch (e) {
+        setToast({ msg: `Couldn't delete topic: ${(e as Error).message}` });
+      }
+    })();
+  }, [topics]);
+
   const fetchPage = useCallback(async (path: string): Promise<api.PageContent | null> => {
     const hit = cache.current.get(path);
     if (hit) return hit;
@@ -454,6 +471,7 @@ export function App() {
           setToast({ msg: `Created "${name.trim() || "New topic"}"` });
         }}
         onSetTopicColor={topics.setTopicColor}
+        onDeleteTopic={onDeleteTopic}
       />
 
       <div className="main">

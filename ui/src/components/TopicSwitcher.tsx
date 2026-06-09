@@ -50,6 +50,7 @@ export interface TopicsApi {
   renameTopic: (id: string, name: string) => void;
   setTopicColor: (id: string, color: string) => void;
   addTopic: (name: string) => void;
+  deleteTopic: (id: string) => void;
 }
 
 /** Owns the topic list + active selection, persisted to localStorage. */
@@ -78,9 +79,17 @@ export function useTopics(): TopicsApi {
     setTopics((ts) => [...ts, { id, name: name.trim() || "New topic", color }]);
     setActiveId(id);
   };
+  // Drop the topic's metadata; if it was active, fall back to the built-in default. The
+  // built-in default itself is never removable (it's the fallback vault). The server-side
+  // vault is deleted separately by the caller (App) via the API.
+  const deleteTopic = (id: string) => {
+    if (id === DEFAULT_ID) return;
+    setTopics((ts) => ts.filter((t) => t.id !== id));
+    setActiveId((cur) => (cur === id ? DEFAULT_ID : cur));
+  };
 
   const active = topics.find((t) => t.id === activeId) ?? topics[0];
-  return { topics, activeId, active, switchTopic, renameTopic, setTopicColor, addTopic };
+  return { topics, activeId, active, switchTopic, renameTopic, setTopicColor, addTopic, deleteTopic };
 }
 
 export function TopicSwitcher({
@@ -92,6 +101,7 @@ export function TopicSwitcher({
   onRename,
   onAdd,
   onSetColor,
+  onDelete,
 }: {
   topics: Topic[];
   activeId: string;
@@ -103,11 +113,14 @@ export function TopicSwitcher({
   onRename: (id: string, name: string) => void;
   onAdd: (name: string) => void;
   onSetColor: (id: string, color: string) => void;
+  onDelete: (id: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [rname, setRname] = useState("");
+  // Two-step confirm for deletion — destroying a vault is irreversible, unlike rename/recolour.
+  const [confirmDel, setConfirmDel] = useState(false);
   const [adding, setAdding] = useState(false);
   const [aname, setAname] = useState("");
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -118,11 +131,12 @@ export function TopicSwitcher({
     if (!open && btnRef.current) setRect(btnRef.current.getBoundingClientRect());
     setOpen((o) => !o);
     setRenaming(null);
+    setConfirmDel(false);
     setAdding(false);
     setAname("");
   };
   const choose = (id: string) => { if (id !== activeId) onSwitch(id); setOpen(false); };
-  const startRename = (e: React.MouseEvent, t: Topic) => { e.stopPropagation(); setRenaming(t.id); setRname(t.name); };
+  const startRename = (e: React.MouseEvent, t: Topic) => { e.stopPropagation(); setRenaming(t.id); setRname(t.name); setConfirmDel(false); };
   const saveRename = (id: string) => { onRename(id, rname); setRenaming(null); };
   const saveAdd = () => { if (!aname.trim()) return; onAdd(aname.trim()); setOpen(false); setAdding(false); setAname(""); };
 
@@ -192,6 +206,37 @@ export function TopicSwitcher({
                         />
                       ))}
                     </div>
+                    {t.id !== DEFAULT_ID && (
+                      <div className="tp-delrow">
+                        {confirmDel ? (
+                          <>
+                            <span className="tp-delq">Delete topic & all its pages?</span>
+                            <button
+                              className="tp-del-yes"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => { onDelete(t.id); setRenaming(null); setConfirmDel(false); }}
+                            >
+                              Delete
+                            </button>
+                            <button
+                              className="tp-del-no"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => setConfirmDel(false)}
+                            >
+                              Cancel
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            className="tp-del"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => setConfirmDel(true)}
+                          >
+                            <Ic.x size={13} /> Delete topic
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <>

@@ -221,6 +221,14 @@ export function ingest(
   }, opts.signal) as Promise<IngestResultDto>;
 }
 
+/**
+ * Permanently delete a topic and its entire vault (pages, raw sources, git history and
+ * search index). Irreversible. The server refuses to delete the built-in `default` topic.
+ */
+export function deleteTopic(topic: string): Promise<{ deleted: boolean }> {
+  return postJson("/topics/delete", { topic });
+}
+
 // ---- collections (user's display-only page groupings) ----
 
 export function listCollections(topic: string = DEFAULT_TOPIC): Promise<CollectionsResult> {

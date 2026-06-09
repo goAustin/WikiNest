@@ -126,6 +126,14 @@ button { font-family: inherit; cursor: pointer; }
 .tp-sw::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid transparent; transition: border-color .12s; }
 .tp-sw:hover::after { border-color: var(--line-strong); }
 .tp-sw.on::after { border-color: var(--ink); }
+.tp-delrow { display: flex; align-items: center; gap: 7px; padding: 1px 2px; }
+.tp-del { display: inline-flex; align-items: center; gap: 5px; border: none; background: none; padding: 4px 2px; font: inherit; font-size: 12.5px; font-weight: 500; color: var(--ink-faint); cursor: pointer; }
+.tp-del:hover { color: var(--flag); }
+.tp-delq { flex: 1; min-width: 0; font-size: 12px; color: var(--ink-mute); }
+.tp-del-yes { border: 1px solid var(--flag-line); background: var(--flag-soft); color: var(--flag); border-radius: 7px; padding: 4px 10px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; flex: none; }
+.tp-del-yes:hover { background: var(--flag); color: #fff; border-color: var(--flag); }
+.tp-del-no { border: 1px solid var(--line); background: var(--raised); color: var(--ink-mute); border-radius: 7px; padding: 4px 10px; font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; flex: none; }
+.tp-del-no:hover { background: var(--sheet); color: var(--ink); }
 .tp-div { height: 1px; background: var(--line-soft); margin: 4px 6px; }
 .tp-add { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: none; background: none; padding: 8px; border-radius: 9px; color: var(--ink-soft); font-size: 13.5px; font-weight: 500; cursor: pointer; }
 .tp-add:hover { background: var(--raised); color: var(--ink); }

@@ -19,7 +19,7 @@ import { fileAnswer as fileAnswerOp } from "../ops/fileAnswer.js";
 import { KbIndex } from "../search/bm25.js";
 import { runQuery, CANNOT_CONFIRM_MESSAGE, NOT_INDEXED_MESSAGE } from "../search/query.js";
 import { rebuildIndex } from "../search/reindex.js";
-import { DEFAULT_TOPIC, ensureTopicVault } from "../workspace.js";
+import { DEFAULT_TOPIC, deleteTopicVault, ensureTopicVault } from "../workspace.js";
 import { DEFAULT_MODEL, MODELS, PROVIDERS, probeLocal, type LocalProbe } from "../model/registry.js";
 import type {
   Collection,
@@ -258,6 +258,16 @@ export async function undo(topicId: string = DEFAULT_TOPIC): Promise<UndoResult>
 export async function history(topicId: string, page?: string): Promise<HistoryEntry[]> {
   const repo = await ensureRepo(await ensureTopicVault(topicId));
   return gitHistory(repo, page);
+}
+
+/**
+ * Permanently delete a topic and its whole vault (pages, raw sources, git history and
+ * search index). Irreversible — there's no undo across this, unlike the per-operation
+ * mutators. The built-in `default` topic can't be deleted (enforced in workspace.ts).
+ */
+export async function deleteTopic(topicId: string): Promise<{ deleted: boolean }> {
+  await deleteTopicVault(topicId);
+  return { deleted: true };
 }
 
 // ---- Collections — the user's display-only page groupings (types.ts `Collection`) ----

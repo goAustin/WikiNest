@@ -7,7 +7,7 @@
 // into a fresh vault on first use, so a clean clone still has a wiki to index and answer
 // from. See docs/phase-2-implementation.md §2.0.
 
-import { cp, mkdir, readdir, rename } from "node:fs/promises";
+import { cp, mkdir, readdir, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -103,4 +103,16 @@ export async function ensureWorkspace(dir: string = workspaceRoot()): Promise<st
  */
 export async function ensureTopicVault(id: string = DEFAULT_TOPIC): Promise<string> {
   return ensureWorkspace(topicVaultRoot(id));
+}
+
+/**
+ * Permanently remove a topic's vault directory — its wiki/, raw/, git history and .kb
+ * index, everything. Irreversible (the per-operation undo can't reach across this; the
+ * whole `.git` is gone). The built-in `default` topic is protected: its id — and any
+ * unsafe id that `safeId` would fold onto it — is refused, so the fallback vault can
+ * never be destroyed. A no-op if the vault doesn't exist (force).
+ */
+export async function deleteTopicVault(id: string): Promise<void> {
+  if (safeId(id) === DEFAULT_TOPIC) throw new Error("the default topic can't be deleted");
+  await rm(topicVaultRoot(id), { recursive: true, force: true });
 }
