@@ -558,7 +558,7 @@ export function Sidebar({
                   </button>
                 )}
               </div>
-              <div className="area-note">Private to you · the wiki doesn't read these</div>
+              <div className="area-note">Organized by you · doesn't affect answers</div>
               {shownCollections.map(({ col, rows }, i) => (
                 <CollectionGroup
                   key={col.id}
