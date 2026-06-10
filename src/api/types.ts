@@ -10,6 +10,7 @@ export type PageKind =
   | "entity"
   | "summary"
   | "answer"
+  | "plan"
   | "source"
   | "page";
 

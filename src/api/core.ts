@@ -57,11 +57,13 @@ function classify(rel: string, markdown: string): { kind: PageKind; group: PageG
   if (rel === "wiki/log.md") return { kind: "log", group };
   if (group === "raw") return { kind: "source", group };
   if (rel.startsWith("wiki/answers/")) return { kind: "answer", group };
+  if (rel.startsWith("wiki/plans/")) return { kind: "plan", group };
   // The schema records page type as a `**Type:** Entity (…)` line in the body.
   const t = markdown.match(/^\*\*Type:\*\*\s*(\w+)/m)?.[1]?.toLowerCase();
   if (t === "entity") return { kind: "entity", group };
   if (t === "concept") return { kind: "concept", group };
   if (t === "summary") return { kind: "summary", group };
+  if (t === "plan") return { kind: "plan", group };
   return { kind: "page", group };
 }
 
@@ -162,6 +164,8 @@ export interface QueryOpts {
   signal?: AbortSignal;
   /** Prior completed exchanges in this conversation (oldest first). */
   history?: QueryTurn[];
+  /** "plan" asks for a travel itinerary (Phase 6); always agent-routed, still read-only. */
+  mode?: "plan";
 }
 
 const QUERY_TOP_K = 3; // matches runQuery's default top-k
@@ -205,16 +209,21 @@ export async function query(topicId: string, question: string, opts: QueryOpts =
     const toolCapable = modelById(opts.model ?? DEFAULT_MODEL)?.tools !== false;
     // A follow-up (history present) always goes to the agent: BM25 retrieval is keyed on
     // the literal question text, so an elliptical follow-up ("compare them") can't be
-    // served by it, and only the agent gets the seeded transcript.
+    // served by it, and only the agent gets the seeded transcript. Plan mode is also
+    // always agentic — an itinerary needs multi-page traversal, not one BM25 prompt.
     const goAgent =
       toolCapable &&
-      (history.length > 0 || mentionsCollection(question, names) || index.search(question, QUERY_TOP_K).length === 0);
+      (opts.mode === "plan" ||
+        history.length > 0 ||
+        mentionsCollection(question, names) ||
+        index.search(question, QUERY_TOP_K).length === 0);
 
     if (goAgent) {
       const { answer, readPaths } = await runAgentQuery(dir, question, {
         onDelta: opts.onDelta,
         ...(opts.model ? { model: opts.model } : {}),
         ...(opts.signal ? { signal: opts.signal } : {}),
+        ...(opts.mode ? { mode: opts.mode } : {}),
         collections: names,
         history,
       });
@@ -234,7 +243,10 @@ export async function query(topicId: string, question: string, opts: QueryOpts =
 
 /** The new/updated wiki page worth navigating to after a mutation. */
 function primaryPage(touched: string[]): string | undefined {
-  return touched.find((p) => p.startsWith("wiki/") && p !== "wiki/index.md" && p !== "wiki/log.md");
+  const content = touched.filter((p) => p.startsWith("wiki/") && p !== "wiki/index.md" && p !== "wiki/log.md");
+  // A filed artifact (plans/, answers/) beats a backlinked neighbor — touched is
+  // alphabetical, so the subdirectory page would otherwise sort behind its backlinks.
+  return content.find((p) => p.startsWith("wiki/plans/") || p.startsWith("wiki/answers/")) ?? content[0];
 }
 
 /**
@@ -276,6 +288,8 @@ export interface FileAnswerOpts {
   onEvent?: (event: AgentEvent) => void;
   signal: AbortSignal;
   model?: string;
+  /** "plan" persists the answer as a `wiki/plans/` itinerary page (Phase 6). */
+  mode?: "plan";
 }
 
 /** Persist an approved answer as a durable, linked page (reuses the ingest write path). */
@@ -293,6 +307,7 @@ export async function fileAnswer(
     onEvent: opts.onEvent,
     signal: opts.signal,
     model: opts.model,
+    ...(opts.mode ? { mode: opts.mode } : {}),
   });
   return {
     committed: r.committed,

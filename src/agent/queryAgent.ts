@@ -9,12 +9,13 @@ import { getProvider } from "../model/index.js";
 import { FileState } from "./fileState.js";
 import { runAgent } from "./loop.js";
 import { assistantBlocks, textBlock, textOf, userText, type LoopMessage } from "./messages.js";
-import { querySystemPrompt } from "./systemPrompt.js";
+import { planSystemPrompt, querySystemPrompt } from "./systemPrompt.js";
 import { QUERY_TOOLS, ToolRegistry } from "./tools/registry.js";
 import type { ToolContext } from "./tools/types.js";
 
 const QUERY_MAX_TURNS = 14;
 const QUERY_MAX_TOKENS = 4096;
+const PLAN_MAX_TOKENS = 8192; // a day-by-day itinerary with tables runs long
 
 export interface AgentQueryOpts {
   onDelta?: (text: string) => void;
@@ -24,6 +25,8 @@ export interface AgentQueryOpts {
   collections?: string[];
   /** Prior completed exchanges (oldest first), seeded ahead of the question. */
   history?: { q: string; a: string }[];
+  /** "plan" swaps in the travel-planning prompt (Phase 6); still strictly read-only. */
+  mode?: "plan";
 }
 
 export interface AgentQueryResult {
@@ -41,7 +44,8 @@ export async function runAgentQuery(
   const registry = new ToolRegistry(QUERY_TOOLS);
   const fileState = new FileState();
   const ctx: ToolContext = { root, fileState, writesAllowed: false };
-  const systemPrompt = querySystemPrompt({ collections: opts.collections });
+  const promptFor = opts.mode === "plan" ? planSystemPrompt : querySystemPrompt;
+  const systemPrompt = promptFor({ collections: opts.collections });
   const messages: LoopMessage[] = [
     ...(opts.history ?? []).flatMap((t) => [userText(t.q), assistantBlocks([textBlock(t.a)])]),
     userText(question),
@@ -50,7 +54,7 @@ export async function runAgentQuery(
   const signal = opts.signal ?? new AbortController().signal;
   const gen = runAgent(provider, registry, ctx, systemPrompt, messages, signal, {
     maxTurns: QUERY_MAX_TURNS,
-    maxTokens: QUERY_MAX_TOKENS,
+    maxTokens: opts.mode === "plan" ? PLAN_MAX_TOKENS : QUERY_MAX_TOKENS,
     ...(opts.model ? { model: opts.model } : {}),
   });
 

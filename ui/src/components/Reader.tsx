@@ -17,6 +17,7 @@ export function Inline({ content, ctx }: { content: InlineContent; ctx: Ctx }) {
         if (typeof part === "string") return <React.Fragment key={i}>{part}</React.Fragment>;
         if ("strong" in part) return <strong key={i}>{part.strong}</strong>;
         if ("link" in part) return <WikiLink key={i} to={part.link} ctx={ctx}>{part.text}</WikiLink>;
+        if ("href" in part) return <a key={i} className="elink" href={part.href} target="_blank" rel="noopener noreferrer">{part.text}</a>;
         if ("cite" in part) return <Citation key={i} ref_={part.cite} ctx={ctx} />;
         return null;
       })}
@@ -84,6 +85,7 @@ function kindLabel(kind: string): string {
     case "concept": return "Concept";
     case "summary": return "Summary";
     case "answer": return "Filed answer";
+    case "plan": return "Plan";
     case "source": return "Source";
     case "index": return "Index";
     default: return "Page";
@@ -94,6 +96,7 @@ function kindIcon(kind: string): Icon {
   switch (kind) {
     case "entity": return Ic.entity;
     case "concept": return Ic.concept;
+    case "plan": return Ic.book;
     case "source": return Ic.file;
     case "index": return Ic.home;
     default: return Ic.file;
@@ -106,6 +109,7 @@ const GROUPS: { label: string; kinds: string[] }[] = [
   { label: "Entities", kinds: ["entity"] },
   { label: "Summaries", kinds: ["summary"] },
   { label: "Filed answers", kinds: ["answer"] },
+  { label: "Plans", kinds: ["plan"] },
   // Catch-all for wiki pages without a parseable `**Type:**` line (kind fallback "page"),
   // so they stay reachable from the sidebar instead of only via links/collections/search.
   { label: "Pages", kinds: ["page"] },
@@ -683,15 +687,30 @@ export function Block({ b, ctx }: { b: BlockT; ctx: Ctx }) {
           ))}
         </ul>
       );
-    case "flag":
+    case "flag": {
+      const ToneIcon = b.tone === "tip" ? Ic.spark : b.tone === "gap" ? Ic.plus : Ic.alert;
       return (
-        <div className="callout">
-          <Ic.alert className="ic" size={19} />
+        <div className={"callout" + (b.tone ? ` tone-${b.tone}` : "")}>
+          <ToneIcon className="ic" size={19} />
           <div>
             <div className="callout-title">{b.title}</div>
             <div className="callout-body"><Inline content={b.c} ctx={ctx} /></div>
           </div>
         </div>
+      );
+    }
+    case "table":
+      return (
+        <table className="md-table">
+          <thead>
+            <tr>{b.head.map((cell, i) => <th key={i}><Inline content={cell} ctx={ctx} /></th>)}</tr>
+          </thead>
+          <tbody>
+            {b.rows.map((row, ri) => (
+              <tr key={ri}>{row.map((cell, ci) => <td key={ci}><Inline content={cell} ctx={ctx} /></td>)}</tr>
+            ))}
+          </tbody>
+        </table>
       );
     case "related":
       return (
@@ -866,11 +885,12 @@ export function Reader({
   }
 
   const isSource = page.kind === "source";
-  const kindClass = page.kind === "entity" ? "entity" : isSource ? "source" : "";
+  const kindClass = page.kind === "entity" ? "entity" : page.kind === "plan" ? "plan" : isSource ? "source" : "";
 
   return (
     <div className="reader-scroll" ref={scrollRef}>
-      <article className="reader" key={page.path}>
+      {/* kind-plan scopes the itinerary styling (## Day bands) to Plan pages only */}
+      <article className={"reader" + (page.kind === "plan" ? " kind-plan" : "")} key={page.path}>
         <div className="sheet-meta">
           <span className={"kind-tag " + kindClass}>{kindLabel(page.kind)}</span>
           {isSource && (

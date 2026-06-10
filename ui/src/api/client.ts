@@ -4,7 +4,7 @@
    screen in the 3.2 wiring step; this module is that seam, ready to consume. */
 
 // ---- wire shapes (kept in sync with src/api/types.ts) ----
-export type PageKind = "index" | "log" | "concept" | "entity" | "summary" | "answer" | "source" | "page";
+export type PageKind = "index" | "log" | "concept" | "entity" | "summary" | "answer" | "plan" | "source" | "page";
 export type PageGroup = "wiki" | "raw";
 
 export interface PageSummary {
@@ -194,12 +194,12 @@ export interface QueryTurn {
   a: string;
 }
 
-/** Stream a grounded answer. `onDelta` receives answer text as it arrives. */
+/** Stream a grounded answer. `onDelta` receives answer text as it arrives. `mode: "plan"` asks for a travel itinerary. */
 export function query(
   question: string,
-  opts: { model?: string; topic?: string; history?: QueryTurn[]; onDelta?: (text: string) => void; signal?: AbortSignal } = {},
+  opts: { model?: string; topic?: string; history?: QueryTurn[]; mode?: "plan"; onDelta?: (text: string) => void; signal?: AbortSignal } = {},
 ): Promise<QueryResult> {
-  return postSse("/query", { question, model: opts.model, topic: opts.topic ?? DEFAULT_TOPIC, history: opts.history }, (e) => {
+  return postSse("/query", { question, model: opts.model, topic: opts.topic ?? DEFAULT_TOPIC, history: opts.history, mode: opts.mode }, (e) => {
     if (e.kind === "delta") opts.onDelta?.(e.text);
   }, opts.signal) as Promise<QueryResult>;
 }
@@ -275,13 +275,13 @@ export function reorderCollection(id: string, dir: number, topic: string = DEFAU
   return postJson("/collections/reorder", { id, dir, topic });
 }
 
-/** Persist an approved answer as a wiki page. */
+/** Persist an approved answer as a wiki page (`mode: "plan"` → a wiki/plans/ Plan page). */
 export function fileAnswer(
   question: string,
   answer: string,
-  opts: { model?: string; topic?: string; onEvent?: (event: unknown) => void; signal?: AbortSignal } = {},
+  opts: { model?: string; topic?: string; mode?: "plan"; onEvent?: (event: unknown) => void; signal?: AbortSignal } = {},
 ): Promise<MutationResult> {
-  return postSse("/file-answer", { question, answer, model: opts.model, topic: opts.topic ?? DEFAULT_TOPIC }, (e) => {
+  return postSse("/file-answer", { question, answer, model: opts.model, topic: opts.topic ?? DEFAULT_TOPIC, mode: opts.mode }, (e) => {
     if (e.kind === "event") opts.onEvent?.(e.event);
   }, opts.signal) as Promise<MutationResult>;
 }

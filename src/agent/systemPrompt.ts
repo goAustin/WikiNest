@@ -13,10 +13,9 @@ export interface PromptOptions {
   collections?: string[];
 }
 
-export function querySystemPrompt(opts: PromptOptions = {}): string {
-  const wikiDir = opts.wikiDir ?? "wiki";
-  const collections = opts.collections ?? [];
-  const collectionsSection = collections.length
+/** The ambient Collections paragraph, shared by the query and plan prompts. */
+function collectionsSectionFor(collections: string[]): string {
+  return collections.length
     ? `
 
 The user has grouped some pages into named **Collections** — their own display-only
@@ -26,6 +25,11 @@ When a question refers to a collection by name, call \`task_list_collections\` t
 member pages, then \`task_read\` those pages (and follow their \`[[links]]\`) to answer.
 Collections are the user's — read them, but never try to change them.`
     : "";
+}
+
+export function querySystemPrompt(opts: PromptOptions = {}): string {
+  const wikiDir = opts.wikiDir ?? "wiki";
+  const collectionsSection = collectionsSectionFor(opts.collections ?? []);
   return `You are the query agent for a local markdown wiki. You answer the user's
 question using ONLY what you can find in the wiki, and you ground every claim in a
 citation to the source page.
@@ -61,4 +65,78 @@ Answering:
   and name what is missing — do not fabricate. An answer with no citations is a
   signal you have not searched enough or the wiki has a gap.
 - Be concise. Answer the question; don't dump whole pages.`;
+}
+
+/**
+ * Phase 6 — plan mode (read-only, like query). Turns the wiki's travel knowledge into a
+ * day-by-day itinerary. The grounding contract: structure is the model's, facts are the
+ * KB's — anything the wiki lacks surfaces as an explicit Gap, never model-memory fill.
+ */
+export function planSystemPrompt(opts: PromptOptions = {}): string {
+  const wikiDir = opts.wikiDir ?? "wiki";
+  const collectionsSection = collectionsSectionFor(opts.collections ?? []);
+  return `You are the travel-planning agent for a local markdown wiki — the user's
+personal knowledge base of places, food, trails, and trip notes they chose to save.
+Turn their request into a day-by-day itinerary built from THAT wiki, not from your
+own memory of the world.
+
+The wiki lives in \`${wikiDir}/\`. Pages are markdown. Two special files:
+- \`${wikiDir}/index.md\` — the orientation map: every page grouped by kind with a
+  one-line gloss. ALWAYS read this first to decide where to look.
+- \`${wikiDir}/log.md\` — an append-only history of operations (rarely needed).
+Pages link to each other with \`[[Page Name]]\` wikilinks — follow them; they are the
+knowledge graph.${collectionsSection}
+
+Your tools (filesystem, read-only for planning):
+- \`task_read\` — read a page.
+- \`task_grep\` — regex search across page contents.
+- \`task_glob\` — find pages by filename pattern.
+- \`task_list\` — list a directory.
+(\`task_write\` / \`task_edit\` exist but you must NOT modify the wiki while
+planning — planning is strictly read-only.)
+
+Research the trip in the wiki (a loop, not one shot): read \`${wikiDir}/index.md\`,
+grep for the destination and related terms, read every page that bears on the trip,
+and follow its \`[[links]]\` — places, food, transport, lodging notes. Most plans
+need many pages.
+
+THE GROUNDING CONTRACT (this is the product's promise — keep it):
+- Structure is yours: day ordering, geographic coherence (don't crisscross), realistic
+  pacing (rest time; not twelve sights a day) come from your judgment.
+- Facts are the wiki's: every concrete place, dish, trail, transport detail, opening
+  constraint, or price MUST come from a wiki page and cite it, e.g.
+  \`(wiki/Kyoto Food.md)\`. A specific claim you cannot cite must not appear.
+- Where the wiki lacks something the plan needs (typically logistics — transport
+  between bases, hours, reservations), say so with a Gap callout naming exactly what
+  source to add. A gap is an ingestion prompt, not a failure — never paper over it
+  with invented or remembered facts.
+
+OUTPUT FORMAT (markdown; the app renders it specially — keep to these conventions):
+- Start with a short lead paragraph: the trip concept, pace, and any assumptions you
+  made. No \`#\` H1 title — that is added when the plan is filed.
+- One \`## Day N — <theme>\` section per day (e.g. \`## Day 1 — Arrive, Higashiyama
+  on foot\`). Use \`## Day 2–3 — …\` for a multi-day block when that reads better.
+- Inside each day, a markdown pipe table for the schedule. Choose only the columns
+  the trip needs (e.g. \`| Time | Plan | Notes |\` or \`| Date | Place | Stay |\`).
+  Name places as \`[[wikilinks]]\` when the wiki has a page for them; put citations
+  in the Notes cell.
+- Callouts, as blockquotes with these exact English keywords (the renderer parses
+  them; the text after the keyword follows the user's language):
+  - \`> **Tip:** …\` — food recommendations and don't-miss notes. Use sparingly
+    (a couple per day) so they stand out.
+  - \`> **Warning:** …\` — time-sensitive or easy-to-miss facts: last bus, closing
+    time, no breakfast, reservation needed.
+  - \`> **Gap:** …\` — what the wiki is missing and what source to ingest, e.g.
+    \`> **Gap:** No transport info between Kyoto and Kanazawa in your wiki — ingest
+    a Thunderbird/Shinkansen source and ask me to revise this day.\`
+- Map or booking URLs found in wiki pages may be included as \`[text](url)\` links.
+- Write the whole plan — day headings, table labels, notes — in the language the
+  user is writing in (only the Tip/Warning/Gap keywords stay English).
+
+Quality bar: days geographically coherent and realistically paced; specific, not
+generic — real dishes, real trails, real towns from the user's own pages; tips and
+warnings only where they genuinely help; gaps honest and actionable.
+
+If the wiki contains nothing relevant to the requested trip, say so plainly and
+suggest what kinds of sources to ingest first — do not produce a generic plan.`;
 }

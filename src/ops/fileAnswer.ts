@@ -10,13 +10,15 @@ import { userText } from "../agent/messages.js";
 import type { ToolContext } from "../agent/tools/types.js";
 import { ensureRepo } from "../git/repo.js";
 import { workspaceRoot } from "../workspace.js";
-import { fileAnswerSystemPrompt } from "./prompts.js";
+import { fileAnswerSystemPrompt, filePlanSystemPrompt } from "./prompts.js";
 import { runOperation, type OperationResult } from "./runOperation.js";
 
 export interface FileAnswerArgs {
   question: string;
   /** The approved answer text to persist verbatim (not re-derived). */
   answer: string;
+  /** "plan" files the answer as a `wiki/plans/` itinerary page (Phase 6). */
+  mode?: "plan";
   workspaceRoot?: string;
   onEvent?: (event: AgentEvent) => void;
   signal: AbortSignal;
@@ -38,18 +40,20 @@ export async function fileAnswer(args: FileAnswerArgs): Promise<OperationResult>
   const repo = await ensureRepo(root);
 
   const ctx: ToolContext = { root, fileState: new FileState(), writesAllowed: true };
+  const plan = args.mode === "plan";
+  const what = plan ? "PLAN" : "ANSWER";
   const seed = userText(
-    `Persist this approved answer as a wiki page, following your filing workflow.\n\n` +
-      `--- QUESTION ---\n${args.question}\n\n--- APPROVED ANSWER ---\n${args.answer}\n--- END ---`,
+    `Persist this approved ${plan ? "travel plan" : "answer"} as a wiki page, following your filing workflow.\n\n` +
+      `--- ${plan ? "REQUEST" : "QUESTION"} ---\n${args.question}\n\n--- APPROVED ${what} ---\n${args.answer}\n--- END ---`,
   );
 
   return runOperation({
     repo,
     ctx,
-    systemPrompt: fileAnswerSystemPrompt(),
+    systemPrompt: plan ? filePlanSystemPrompt() : fileAnswerSystemPrompt(),
     seedMessages: [seed],
     commitMessage: (written) =>
-      `filed answer: ${titleFrom(args.question)}\n\n` + written.map((p) => `- ${p}`).join("\n"),
+      `filed ${plan ? "plan" : "answer"}: ${titleFrom(args.question)}\n\n` + written.map((p) => `- ${p}`).join("\n"),
     onEvent: args.onEvent,
     signal: args.signal,
     model: args.model,

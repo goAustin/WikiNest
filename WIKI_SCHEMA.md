@@ -18,6 +18,9 @@ grow as the wiki and the workflows mature.
   sources. Accumulates what the wiki knows about that entity.
 - **Concept page** — an idea or topic that spans sources (broader than a single
   entity).
+- **Plan page** — an actionable output built *from* the wiki (currently: travel
+  itineraries). Lives in `wiki/plans/`, carries a `**Type:** Plan` line. See the
+  "Plan" workflow below for the format contract.
 - **`index.md`** _(special)_ — the orientation map the agent reads first.
 - **`log.md`** _(special)_ — append-only record, one entry per operation.
 
@@ -84,6 +87,28 @@ Answering a question must **not modify the wiki**. The query path is now
 
 Filing a good answer back into the wiki is a **separate, explicit** step
 (`fileAnswer`, Phase 2) — never a side effect of answering.
+
+### Plan (read-only generation; explicit filing)
+
+Phase 6: plan mode (the chat pane's "Plan a trip" toggle) turns the wiki's travel
+knowledge into a day-by-day itinerary. Generation is read-only, like a query; the
+per-turn "File into wiki" persists it to `wiki/plans/<Trip Title>.md`.
+
+The grounding contract: **structure is the model's, facts are the wiki's.** Day
+ordering and pacing come from the model; every concrete place, dish, or transport
+fact must cite a wiki page or appear as a Gap callout naming what to ingest —
+never filled from model memory.
+
+Format contract (the UI renders these specially — keep to them):
+
+- A short lead paragraph (trip concept, pace, assumptions); the `#` title and
+  `**Type:** Plan` line are added at filing.
+- One `## Day N — <theme>` section per day (rendered as a colored day band).
+- A markdown pipe table per day with only the columns the trip needs; places as
+  `[[wikilinks]]`; citations in the Notes cell.
+- Callouts as blockquotes with English keywords (content follows the user's
+  language): `> **Tip:** …` (food / don't-miss), `> **Warning:** …`
+  (time-sensitive), `> **Gap:** …` (missing knowledge → what source to add).
 
 ### Lint
 

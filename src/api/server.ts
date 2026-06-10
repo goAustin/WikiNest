@@ -210,6 +210,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
         model: str(body.model),
         signal: controller.signal,
         history: parseHistory(body.history),
+        ...(body.mode === "plan" ? { mode: "plan" as const } : {}),
         onDelta: (text) => emit({ kind: "delta", text }),
       });
       emit({ kind: "done", result });
@@ -250,6 +251,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
         const result = await core.fileAnswer(topicOf(body.topic), question, answer, {
           signal: controller.signal,
           model: str(body.model),
+          ...(body.mode === "plan" ? { mode: "plan" as const } : {}),
           onEvent: (event) => emit({ kind: "event", event }),
         });
         emit({ kind: "done", result });

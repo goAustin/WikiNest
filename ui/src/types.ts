@@ -6,16 +6,21 @@ export type InlinePart =
   | string
   | { strong: string }
   | { link: string; text: string }
+  | { href: string; text: string } // external http(s) link, e.g. a map pin from a source
   | { cite: string };
 
 export type InlineContent = string | InlinePart[];
+
+/** Callout tone (Phase 6): tip = warm highlight, warn = time-sensitive, gap = missing knowledge. */
+export type FlagTone = "tip" | "warn" | "gap";
 
 export type Block =
   | { t: "lead"; c: InlineContent }
   | { t: "h2"; c: string }
   | { t: "p"; c: InlineContent }
   | { t: "list"; c: InlineContent[] }
-  | { t: "flag"; title: string; c: InlinePart[] }
+  | { t: "flag"; title: string; tone?: FlagTone; c: InlinePart[] }
+  | { t: "table"; head: InlinePart[][]; rows: InlinePart[][][] }
   | { t: "related"; c: { link: string; text: string }[] }
   | { t: "cards"; c: { to: string; title: string; note: string }[] };
 
@@ -98,6 +103,8 @@ export interface Turn {
   /** Stable per-session id — streaming updates target the turn by id, not by question text. */
   id: number;
   q: string;
+  /** "plan" = a travel-itinerary turn: agent-routed, block-rendered, filed as a Plan page. */
+  mode?: "plan";
   modelName: string;
   /** Answer rendered as inline parts (re-parsed from the accumulating text). */
   parts: InlinePart[];

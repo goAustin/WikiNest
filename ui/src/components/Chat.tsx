@@ -3,7 +3,8 @@
    list, and "File into wiki" persists the answer through the real fileAnswer op. */
 import React, { useState, useRef, useEffect } from "react";
 import { Ic } from "./icons";
-import { Inline, WikiLink, Citation } from "./Reader";
+import { Inline, WikiLink, Citation, Block } from "./Reader";
+import { mdToBlocks } from "../lib/markdown";
 import { suggested as SUGGESTED } from "../data/models";
 import type { PageSummary } from "../api/client";
 import type { Ctx, Model, Provider, Turn } from "../types";
@@ -47,7 +48,7 @@ export function ChatPane({
   open: boolean;
   turns: Turn[];
   pages: PageSummary[];
-  onAsk: (q: string) => void;
+  onAsk: (q: string, opts?: { mode?: "plan" }) => void;
   onFile: (turnId: number) => void;
   nav: (path: string) => void;
   ctx: Ctx;
@@ -59,8 +60,16 @@ export function ChatPane({
   onModelDownload: (model: Model, reachable: boolean) => void;
 }) {
   const [v, setV] = useState("");
+  // Plan mode (Phase 6): the next message asks for a KB-grounded travel itinerary.
+  // Explicit toggle, never inferred — one-shot: it arms one message, then disarms.
+  const [planMode, setPlanMode] = useState(false);
   const streaming = turns.some((t) => !t.done);
-  const submit = () => { if (v.trim() && !streaming) { onAsk(v.trim()); setV(""); } };
+  const submit = () => {
+    if (!v.trim() || streaming) return;
+    onAsk(v.trim(), planMode ? { mode: "plan" } : undefined);
+    setV("");
+    setPlanMode(false);
+  };
 
   // Keep the thread pinned to the bottom as turns append and answers stream.
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -126,7 +135,10 @@ export function ChatPane({
           const turnStreaming = !turn.done;
           return (
             <React.Fragment key={turn.id}>
-              <div className="q-bubble">{turn.q}</div>
+              <div className="q-bubble">
+                {turn.mode === "plan" && <span className="q-plan-tag"><Ic.book size={12} /> Trip plan</span>}
+                {turn.q}
+              </div>
               {turn.error ? (
                 <div className="a-block">
                   <div className="a-refuse">
@@ -137,13 +149,22 @@ export function ChatPane({
               ) : turn.grounded || turnStreaming ? (
                 <div className="a-block">
                   <div className="a-by">
-                    <Ic.spark size={14} /> Grounded in your sources
+                    <Ic.spark size={14} /> {turn.mode === "plan" ? "Planned from your sources" : "Grounded in your sources"}
                     {turn.modelName && <span style={{ color: "var(--ink-faint)", fontWeight: 500 }}> · {turn.modelName}</span>}
                   </div>
-                  <span className="a-text">
-                    <Inline content={turn.parts} ctx={tctx} />
-                    {turnStreaming && <span className="cursor-blink" />}
-                  </span>
+                  {/* A finished plan re-parses into blocks so its day bands, tables, and
+                      callouts render in-thread; while streaming, plain text (half a table
+                      is noise). Non-plan answers keep the inline rendering. */}
+                  {turn.mode === "plan" && turn.done ? (
+                    <div className="a-plan kind-plan">
+                      {mdToBlocks(turn.answerText).map((b, i) => <Block key={i} b={b} ctx={tctx} />)}
+                    </div>
+                  ) : (
+                    <span className="a-text">
+                      <Inline content={turn.parts} ctx={tctx} />
+                      {turnStreaming && <span className="cursor-blink" />}
+                    </span>
+                  )}
                   {turn.done && turn.grounded && (
                     <>
                       {turn.sources.length > 0 && (
@@ -177,9 +198,11 @@ export function ChatPane({
                         </button>
                         {!turn.filed && !turn.filing && (
                           <span className="file-hint">
-                            {activeToolCapable
-                              ? "Keep this answer as a permanent, linked page"
-                              : "This model is chat-only — switch to a tool-capable model to file."}
+                            {!activeToolCapable
+                              ? "This model is chat-only — switch to a tool-capable model to file."
+                              : turn.mode === "plan"
+                                ? "Keep this itinerary as a Plan page you can take on the trip"
+                                : "Keep this answer as a permanent, linked page"}
                           </span>
                         )}
                       </div>
@@ -200,9 +223,25 @@ export function ChatPane({
       </div>
 
       <div className="chat-foot">
+        <div className="chat-modes">
+          <button
+            className={"mode-chip" + (planMode ? " on" : "")}
+            disabled={!activeToolCapable}
+            title={activeToolCapable
+              ? "Turn your saved knowledge into a day-by-day itinerary"
+              : "This model is chat-only — switch to a tool-capable model to plan."}
+            onClick={() => setPlanMode((m) => !m)}
+          >
+            <Ic.book size={13} /> Plan a trip
+          </button>
+        </div>
         <div className="chat-input">
-          <input value={v} placeholder="Ask a follow-up…" onChange={(e) => setV(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && submit()} />
+          <input
+            value={v}
+            placeholder={planMode ? "Describe the trip — destination, days, vibe…" : "Ask a follow-up…"}
+            onChange={(e) => setV(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && submit()}
+          />
           <button className="ask-send" disabled={!v.trim() || streaming} onClick={submit} style={{ width: 32, height: 32 }}>
             <Ic.arrowUp size={16} />
           </button>

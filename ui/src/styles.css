@@ -226,6 +226,7 @@ button { font-family: inherit; cursor: pointer; }
 }
 .kind-tag.entity { color: #6b6152; background: #f1ebdf; border-color: #e3dac9; }
 .kind-tag.source { color: var(--flag); background: var(--flag-soft); border-color: var(--flag-line); }
+.kind-tag.plan { color: #3f7d5a; background: #eaf3ed; border-color: #cfe3d4; }
 .meta-sep { color: var(--ink-faint); }
 
 .page-title {
@@ -287,6 +288,51 @@ button { font-family: inherit; cursor: pointer; }
 .callout-body .cite:hover { background: var(--flag); color: #fff; }
 .callout-body .wlink { color: #8a5524; border-color: #e3c39a; }
 .callout-body .wlink:hover { background: #fff; }
+
+/* ---- Phase 6: callout tones (plan Tip / Warning / Gap blockquotes) ---- */
+.callout.tone-tip { background: #fbf3da; border-color: #eee0b4; }
+.callout.tone-tip .ic, .callout.tone-tip .callout-title { color: #8a6d1f; }
+.callout.tone-warn { background: #f9e9e4; border-color: #ecccc0; }
+.callout.tone-warn .ic, .callout.tone-warn .callout-title { color: #a33f2f; }
+.callout.tone-warn .callout-body { color: #5c3a32; }
+.callout.tone-gap { background: var(--raised); border: 1.5px dashed var(--line-strong); }
+.callout.tone-gap .ic, .callout.tone-gap .callout-title { color: var(--ink-mute); }
+.callout.tone-gap .callout-body { color: var(--ink-soft); }
+
+/* ---- Phase 6: schedule table (day grid on Plan pages; any page may use one) ---- */
+.md-table {
+  width: 100%; border-collapse: collapse; margin: 14px 0 22px;
+  font-family: var(--serif); font-size: 16.5px; line-height: 1.55; color: #322f29;
+  background: var(--sheet); border: 1px solid var(--line); border-radius: 10px;
+  overflow: hidden; box-shadow: 0 1px 2px rgba(60,50,30,.03);
+}
+.md-table th {
+  font-family: var(--sans); font-size: 11px; font-weight: 600; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--ink-mute); text-align: left;
+  background: var(--raised); border-bottom: 1px solid var(--line-strong);
+  padding: 9px 13px;
+}
+.md-table td { padding: 10px 13px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+.md-table tr:last-child td { border-bottom: none; }
+.md-table td:first-child {
+  white-space: nowrap; font-family: var(--sans); font-size: 13.5px;
+  font-weight: 500; color: var(--ink-soft);
+}
+
+/* ---- Phase 6: Plan pages — DAY divider bands + external links ---- */
+.kind-plan h2 {
+  font-family: var(--serif); font-weight: 600; letter-spacing: -.01em;
+  background: var(--accent-soft); border: 1px solid var(--accent-line);
+  border-radius: 10px; padding: 9px 14px; font-size: 19.5px; color: var(--accent-ink);
+  margin: 32px 0 14px;
+}
+.elink {
+  color: var(--accent-ink); text-decoration: none;
+  border-bottom: 1px dashed var(--accent-line);
+  border-radius: 2px; padding: 0 1px; transition: background .12s, border-color .12s;
+}
+.elink::after { content: "↗"; font-size: .72em; margin-left: 2px; vertical-align: super; }
+.elink:hover { background: var(--accent-soft); border-bottom-style: solid; border-color: var(--accent); }
 
 /* related footer */
 .related { margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--line); }
@@ -455,7 +501,36 @@ button { font-family: inherit; cursor: pointer; }
 .file-spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); border-right-color: transparent; animation: spin .7s linear infinite; flex: none; }
 .file-hint { font-size: 12px; color: var(--ink-mute); line-height: 1.4; }
 
+/* ---- Phase 6: plan turns in the thread ---- */
+.q-plan-tag {
+  display: inline-flex; align-items: center; gap: 5px; font-family: var(--sans);
+  font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+  color: var(--accent-ink); background: var(--accent-soft); border: 1px solid var(--accent-line);
+  border-radius: 5px; padding: 2px 7px; margin-right: 9px; vertical-align: 2px;
+}
+/* A completed plan renders as blocks in-thread — compact versions of the reader styles
+   (chat blocks live outside .reader, so they need their own base type rules). */
+.a-plan { font-family: var(--serif); color: #322f29; }
+.a-plan .lead { font-size: 17px; line-height: 1.6; color: var(--ink-soft); margin: 4px 0 10px; }
+.a-plan p { font-size: 15.5px; line-height: 1.62; margin: 0 0 12px; }
+.a-plan .md-list { font-size: 15.5px; line-height: 1.62; margin: 0 0 12px; padding-left: 22px; }
+.a-plan h2 { font-size: 16px; margin: 20px 0 10px; padding: 7px 11px; }
+.a-plan .md-table { font-size: 14px; margin: 10px 0 16px; }
+.a-plan .md-table td { padding: 8px 10px; }
+.a-plan .md-table td:first-child { font-size: 12px; }
+.a-plan .callout { margin: 14px 0; padding: 12px 13px; gap: 10px; }
+.a-plan .callout-body { font-size: 14.5px; }
+
 .chat-foot { flex: none; border-top: 1px solid var(--line-soft); padding: 12px 14px 14px; }
+.chat-modes { display: flex; gap: 8px; margin-bottom: 8px; }
+.mode-chip {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600;
+  color: var(--ink-mute); background: var(--sheet); border: 1px solid var(--line-strong);
+  border-radius: 16px; padding: 5px 12px; transition: background .12s, color .12s, border-color .12s;
+}
+.mode-chip:hover:not(:disabled) { color: var(--accent-ink); border-color: var(--accent-line); background: var(--accent-soft); }
+.mode-chip.on { color: var(--accent-ink); background: var(--accent-soft); border-color: var(--accent); }
+.mode-chip:disabled { opacity: .5; cursor: not-allowed; }
 .chat-input { display: flex; align-items: center; gap: 8px; background: var(--sheet); border: 1px solid var(--line-strong); border-radius: 22px; padding: 6px 6px 6px 15px; }
 .chat-input:focus-within { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
 .chat-input input { flex: 1; border: none; background: none; outline: none; font: inherit; font-size: 14px; padding: 6px 0; }

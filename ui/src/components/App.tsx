@@ -297,7 +297,7 @@ export function App() {
   // ---- query (streamed) ----
   // Appends a turn to the chat thread; prior completed turns ride along as `history` so
   // follow-ups carry context. `reset` starts a fresh conversation (the ambient AskBar).
-  const ask = useCallback((q: string, opts?: { reset?: boolean }) => {
+  const ask = useCallback((q: string, opts?: { reset?: boolean; mode?: "plan" }) => {
     if (turns.some((t) => !t.done)) return; // one answer streams at a time
     setChatOpen(true);
     const id = nextTurnId.current++;
@@ -307,7 +307,7 @@ export function App() {
       .slice(-6)
       .map((t) => ({ q: t.q, a: t.answerText }));
     const upd = (patch: Partial<Turn>) => setTurns((ts) => ts.map((t) => (t.id === id ? { ...t, ...patch } : t)));
-    setTurns([...prior, { id, q, modelName: modelName(activeModel), parts: [], answerText: "", sources: [], grounded: true, done: false, filing: false, filed: false }]);
+    setTurns([...prior, { id, q, mode: opts?.mode, modelName: modelName(activeModel), parts: [], answerText: "", sources: [], grounded: true, done: false, filing: false, filed: false }]);
     void (async () => {
       let acc = "";
       try {
@@ -315,6 +315,7 @@ export function App() {
           model: activeModel,
           topic: topicId,
           history,
+          mode: opts?.mode,
           onDelta: (t) => {
             acc += t;
             upd({ parts: parseInline(acc) });
@@ -338,6 +339,7 @@ export function App() {
         const result = await api.fileAnswer(turn.q, turn.answerText, {
           model: activeModel,
           topic: topicId,
+          mode: turn.mode, // a plan turn files as a wiki/plans/ Plan page
           // Drive the busy state off real agent activity (mirrors the Importer).
           onEvent: () => upd({ filing: true }),
         });

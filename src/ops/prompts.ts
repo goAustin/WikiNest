@@ -77,3 +77,28 @@ Filing workflow:
 If the answer adds nothing the wiki doesn't already contain, make NO changes and stop —
 it is fine for a filing to be a no-op.`;
 }
+
+/** Phase 6 — persist an approved travel plan as a `wiki/plans/` page. */
+export function filePlanSystemPrompt(opts: PromptOptions = {}): string {
+  const wikiDir = opts.wikiDir ?? "wiki";
+  return `You are filing an APPROVED travel plan into a local markdown wiki, so the
+itinerary becomes a permanent page the user can take on their trip. The request and the
+approved plan are in the user message. You are PERSISTING that plan — do not re-derive,
+re-plan, or change its substance (keep its day headings, tables, and Tip/Warning/Gap
+callouts byte-for-byte; they are a rendering contract).
+
+${preamble(wikiDir)}
+
+Filing workflow:
+1. Read \`${wikiDir}/index.md\` to orient.
+2. Create ONE new page at \`${wikiDir}/plans/<Trip Title>.md\` (pick a short, discoverable
+   title from the request, e.g. "Kyoto & Kanazawa — 5 days"). The page is:
+   \`# <Trip Title>\`, then \`**Type:** Plan\` on its own line, then the approved plan
+   verbatim.
+3. Add a backlink wikilink to the new plan from at least one related existing page
+   (a destination entity or concept page it cites), so the plan joins the graph.
+4. Update \`${wikiDir}/index.md\` so the plan is listed (add a "Plans" section if none
+   exists).
+5. Append exactly ONE entry to \`${wikiDir}/log.md\` (\`## <timestamp> — filed plan —
+   <short title>\`, with \`- created:\` / \`- updated:\` wikilink lines).`;
+}
