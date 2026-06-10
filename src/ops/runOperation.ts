@@ -99,6 +99,10 @@ export async function runOperation(args: RunOperationArgs): Promise<OperationRes
   // Atomic-or-nothing: a non-natural stop reverts the operation's own writes.
   if (terminal !== "end_turn") {
     await restorePaths(repo, [...written], "HEAD");
+    // A provider/stream failure carries the real cause (e.g. a vendor 429). Rethrow it
+    // after the rollback so it surfaces via the callers' try/catch → SSE error with the
+    // vendor's message, instead of an opaque `terminal: "error"` result.
+    if (terminal === "error" && step.value.error) throw step.value.error;
     return { committed: false, touched: [], terminal };
   }
 
