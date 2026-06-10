@@ -177,11 +177,12 @@ export function history(page?: string, topic: string = DEFAULT_TOPIC): Promise<{
   return getJson(`/history?${params.toString()}`);
 }
 
-export async function undo(topic: string = DEFAULT_TOPIC): Promise<{ undone: { oid: string; subject: string; touched: string[] } | null }> {
+/** Undo an operation. Omit `oid` (or pass the newest commit's) to drop the last one in place; an older `oid` is undone as an inverse commit. */
+export async function undo(topic: string = DEFAULT_TOPIC, oid?: string): Promise<{ undone: { oid: string; subject: string; touched: string[]; skipped?: string[] } | null }> {
   const res = await fetch(`${API}/undo`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ topic }),
+    body: JSON.stringify(oid ? { topic, oid } : { topic }),
   });
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
   return res.json();

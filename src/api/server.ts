@@ -126,7 +126,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
   if (method === "POST" && path === "/api/undo") {
     const body = await readJson(req);
-    return send(res, 200, await core.undo(topicOf(body.topic)));
+    const oid = typeof body.oid === "string" && body.oid ? body.oid : undefined;
+    return send(res, 200, await core.undo(topicOf(body.topic), oid));
   }
 
   // ---- collections (user's display-only page groupings; JSON, never streamed) ----

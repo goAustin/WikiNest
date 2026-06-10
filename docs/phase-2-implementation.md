@@ -39,6 +39,12 @@ write path is built *on top*, not by rewriting them. Canonical design reference:
 > button. `isomorphic-git` has no `reset --hard`; it is built from `log` / `checkout`
 > / `writeRef` (§2.1).
 >
+> *Amended later (any-operation undo):* reset-style still applies to the **newest**
+> operation; an **older** operation is undone with a new `undo: <subject>` inverse
+> commit instead (`undoCommit` in §2.1), since moving the tip there would discard
+> everything after it. Per-path safety: a file is reverted only when no later
+> operation changed it after the undone commit; the rest are reported as skipped.
+>
 > **Decision 3 — operations are agentic.** Ingest and answer-filing reuse `runAgent`
 > with a write-mode system prompt and `writesAllowed: true`; the model makes the
 > multi-file edits through the existing `task_write`/`task_edit`. The commit is

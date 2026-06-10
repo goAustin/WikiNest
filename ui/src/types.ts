@@ -86,6 +86,8 @@ export interface Model {
 }
 
 export interface HistEntry {
+  /** Commit id — the undo target (any entry can be undone, not just the newest). */
+  oid: string;
   op: string;
   when: string;
   files: string;

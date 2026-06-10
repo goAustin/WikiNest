@@ -391,6 +391,7 @@ export function App() {
     try {
       const { commits } = await api.history(page, topicId);
       setHist(commits.map((c) => ({
+        oid: c.oid,
         op: c.subject,
         when: relTime(c.date),
         files: c.touched.length ? c.touched.join(" · ") : "—",
@@ -411,13 +412,18 @@ export function App() {
     void loadHistory(scope === "page" ? view : undefined);
   }, [loadHistory, view]);
 
-  const onHistoryUndo = useCallback(() => {
+  const onHistoryUndo = useCallback((oid: string) => {
     void (async () => {
       try {
-        const { undone } = await api.undo(topicId);
+        const { undone } = await api.undo(topicId, oid);
         setModal(null);
         if (!undone) {
           setToast({ msg: "Nothing to undo." });
+          return;
+        }
+        // Older-operation undo: every file it touched was changed again later — nothing reverted.
+        if (undone.touched.length === 0) {
+          setToast({ msg: `Nothing reverted — later changes already cover "${undone.subject}".` });
           return;
         }
         cache.current.clear();
@@ -433,7 +439,10 @@ export function App() {
           setCurPage(page);
           setBlocks(page ? mdToBlocks(page.markdown) : []);
         }
-        setToast({ msg: `Reverted: ${undone.subject}` });
+        const kept = undone.skipped?.length
+          ? ` (${undone.skipped.length} file${undone.skipped.length > 1 ? "s" : ""} kept — changed since)`
+          : "";
+        setToast({ msg: `Reverted: ${undone.subject}${kept}` });
       } catch (e) {
         setToast({ msg: `Undo failed: ${(e as Error).message}` });
       }

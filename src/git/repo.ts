@@ -1,8 +1,9 @@
 // Phase 2.1 — the git versioning wrapper (ARCHITECTURE §3.1). `isomorphic-git` as
 // an invisible library over the standalone `workspace/` vault: one commit per
-// operation, and a reset-style `undo` that reverts the last operation. Surfaced to
-// users only as Undo / History — never as git commands. See
-// docs/phase-2-implementation.md §2.1.
+// operation, and a two-mode `undo` — reset-style for the newest operation (the
+// commit disappears), inverse-commit for any older one (history is never
+// rewritten under later operations). Surfaced to users only as Undo / History —
+// never as git commands. See docs/phase-2-implementation.md §2.1.
 //
 // The vault is its own repo (gitdir = workspace/.git), so its history is fully
 // independent of the dev source repo, and a commit can stage the whole vault. The
@@ -171,6 +172,60 @@ export async function undoLast(
   await git.writeRef({ fs, gitdir, ref: branch ?? "refs/heads/main", value: parent.oid, force: true });
 
   return { oid: head.oid, subject: subjectOf(head.commit.message), touched };
+}
+
+/**
+ * Undo an arbitrary past operation. The newest commit is delegated to the
+ * reset-style `undoLast`; an older commit is undone with a NEW inverse commit, so
+ * the operations after it are never rewritten. Per-path safety: a file is reverted
+ * to its pre-operation state only when its current blob still matches the commit's
+ * (no later operation touched it); paths a later operation changed are returned in
+ * `skipped`, never clobbered. Returns `null` for the parentless baseline.
+ */
+export async function undoCommit(
+  repo: WikiRepo,
+  oid: string,
+): Promise<{ oid: string; subject: string; touched: string[]; skipped: string[] } | null> {
+  const { dir, gitdir } = repo;
+  const head = await git.resolveRef({ fs, gitdir, ref: "HEAD" });
+  if (oid === head) {
+    const undone = await undoLast(repo);
+    return undone && { ...undone, skipped: [] };
+  }
+
+  const { commit } = await git.readCommit({ fs, gitdir, oid });
+  const parent = commit.parent[0];
+  if (!parent) return null;
+
+  // One walk over current HEAD, the commit (C) and its parent (P): a path is part
+  // of the operation when C ≠ P, and safe to revert when current still equals C.
+  const entries = (await git.walk({
+    fs,
+    dir,
+    gitdir,
+    trees: [git.TREE({ ref: head }), git.TREE({ ref: oid }), git.TREE({ ref: parent })],
+    map: async (filepath, walkers) => {
+      if (filepath === ".") return undefined;
+      const types = await Promise.all(walkers.map((w) => w?.type()));
+      if (types.includes("tree")) return undefined; // descend, don't record dirs
+      const [cur, atC, atP] = await Promise.all(walkers.map((w) => w?.oid()));
+      if (atC === atP) return undefined; // untouched by this operation
+      return { filepath, clean: cur === atC };
+    },
+  })) as { filepath: string; clean: boolean }[];
+
+  const touched: string[] = [];
+  const skipped: string[] = [];
+  for (const e of entries) (e.clean ? touched : skipped).push(e.filepath);
+  touched.sort();
+  skipped.sort();
+
+  const subject = subjectOf(commit.message);
+  if (touched.length > 0) {
+    await restorePaths(repo, touched, parent);
+    await commitOperation(repo, `undo: ${subject}\n\n` + touched.map((p) => `- ${p}`).join("\n"));
+  }
+  return { oid, subject, touched, skipped };
 }
 
 /**

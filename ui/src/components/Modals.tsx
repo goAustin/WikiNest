@@ -327,7 +327,7 @@ export function HistoryModal({
 }: {
   onClose: () => void;
   items: HistEntry[];
-  onUndo: () => void;
+  onUndo: (oid: string) => void;
   loading: boolean;
   scope: "all" | "page";
   onScope: (scope: "all" | "page") => void;
@@ -341,7 +341,7 @@ export function HistoryModal({
           <div className="mh-ic"><Ic.clock size={19} /></div>
           <div>
             <div className="modal-title">History</div>
-            <div className="modal-sub">Every change is one step. Undo restores the wiki exactly.</div>
+            <div className="modal-sub">Every change is one step, and any step can be undone.</div>
           </div>
           <button className="icon-btn modal-x" onClick={onClose}><Ic.x size={17} /></button>
         </div>
@@ -369,10 +369,11 @@ export function HistoryModal({
                 <div className="hist-when">{h.when}</div>
                 <div className="hist-files">{h.files}</div>
               </div>
-              {/* Undo reverts the newest *global* commit, so it's only offered in the
-                  all-changes view (in page scope, item 0 may not be the global HEAD). */}
-              {scope === "all" && i === 0 && items.length > 1 && (
-                <button className="hist-undo" onClick={onUndo}>
+              {/* Any operation can be undone: the newest is dropped in place, older ones
+                  get an inverse commit that leaves files later operations changed alone.
+                  Only the baseline (last item in the all-changes view) is excluded. */}
+              {(scope === "page" || i < items.length - 1) && (
+                <button className="hist-undo" onClick={() => onUndo(h.oid)}>
                   <Ic.undo size={13} style={{ verticalAlign: -2, marginRight: 3 }} />Undo
                 </button>
               )}

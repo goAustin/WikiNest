@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { basename, join, relative, sep } from "node:path";
 import type { AgentEvent } from "../agent/loop.js";
 import { runAgentQuery } from "../agent/queryAgent.js";
-import { ensureRepo, history as gitHistory, undoLast } from "../git/repo.js";
+import { ensureRepo, history as gitHistory, undoCommit, undoLast } from "../git/repo.js";
 import { ingest as ingestOp } from "../ops/ingest.js";
 import { fileAnswer as fileAnswerOp } from "../ops/fileAnswer.js";
 import { KbIndex } from "../search/bm25.js";
@@ -303,11 +303,15 @@ export async function fileAnswer(
   };
 }
 
-/** Revert the last operation (git-backed) and refresh the search index. */
-export async function undo(topicId: string = DEFAULT_TOPIC): Promise<UndoResult> {
+/**
+ * Revert an operation (git-backed) and refresh the search index. Without `oid` (or
+ * when it's the newest commit) the last operation is reset away; an older `oid` is
+ * undone as an inverse commit that leaves files later operations changed alone.
+ */
+export async function undo(topicId: string = DEFAULT_TOPIC, oid?: string): Promise<UndoResult> {
   const repo = await ensureRepo(await ensureTopicVault(topicId));
-  const undone = await undoLast(repo);
-  if (undone) await rebuildIndex(repo.dir); // keep queries consistent with the reverted tree
+  const undone = oid ? await undoCommit(repo, oid) : await undoLast(repo);
+  if (undone && undone.touched.length > 0) await rebuildIndex(repo.dir); // keep queries consistent with the reverted tree
   return { undone };
 }
 

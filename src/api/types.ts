@@ -95,7 +95,13 @@ export interface UploadResult {
 
 export interface UndoResult {
   /** null when there was nothing to undo (only the baseline remains). */
-  undone: { oid: string; subject: string; touched: string[] } | null;
+  undone: {
+    oid: string;
+    subject: string;
+    touched: string[];
+    /** Older-operation undo only: files left alone because a later operation changed them. */
+    skipped?: string[];
+  } | null;
 }
 
 export interface HistoryEntry {
