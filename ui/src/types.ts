@@ -91,8 +91,10 @@ export interface HistEntry {
   files: string;
 }
 
-/** A query exchange in the chat pane, populated live as the answer streams. */
-export interface Conversation {
+/** One query exchange in the chat thread, populated live as its answer streams. */
+export interface Turn {
+  /** Stable per-session id — streaming updates target the turn by id, not by question text. */
+  id: number;
   q: string;
   modelName: string;
   /** Answer rendered as inline parts (re-parsed from the accumulating text). */

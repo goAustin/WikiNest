@@ -35,6 +35,7 @@ import type {
   ProvidersResult,
   QueryResult,
   QuerySource,
+  QueryTurn,
   UndoResult,
   UploadResult,
 } from "./types.js";
@@ -159,6 +160,8 @@ export interface QueryOpts {
   onDelta?: (text: string) => void;
   model?: string;
   signal?: AbortSignal;
+  /** Prior completed exchanges in this conversation (oldest first). */
+  history?: QueryTurn[];
 }
 
 const QUERY_TOP_K = 3; // matches runQuery's default top-k
@@ -185,10 +188,11 @@ function agentSources(readPaths: string[]): QuerySource[] {
 
 /**
  * Answer `question` from the wiki. Read-only: never mutates the vault. Routes between the fast
- * BM25 path and the tool-using agent: a question that names a collection — or that BM25 can't
- * match at all — goes to the agent (which can resolve collections and follow links), but only
- * if the model can use tools. `grounded` is false for the BM25 short-circuits (not-indexed /
- * refusal) and for an empty agentic answer.
+ * BM25 path and the tool-using agent: a question that names a collection, carries conversation
+ * history (a follow-up), or that BM25 can't match at all — goes to the agent (which can resolve
+ * collections, follow links, and see the prior turns), but only if the model can use tools.
+ * `grounded` is false for the BM25 short-circuits (not-indexed / refusal) and for an empty
+ * agentic answer.
  */
 export async function query(topicId: string, question: string, opts: QueryOpts = {}): Promise<QueryResult> {
   const dir = await ensureTopicVault(topicId);
@@ -196,10 +200,15 @@ export async function query(topicId: string, question: string, opts: QueryOpts =
 
   // Empty index → keep the BM25 "not indexed" guidance (the agent has nothing to read either).
   if (index.sections.length > 0) {
+    const history = opts.history ?? [];
     const names = (await readCollections(dir)).map((c) => c.name);
     const toolCapable = modelById(opts.model ?? DEFAULT_MODEL)?.tools !== false;
+    // A follow-up (history present) always goes to the agent: BM25 retrieval is keyed on
+    // the literal question text, so an elliptical follow-up ("compare them") can't be
+    // served by it, and only the agent gets the seeded transcript.
     const goAgent =
-      toolCapable && (mentionsCollection(question, names) || index.search(question, QUERY_TOP_K).length === 0);
+      toolCapable &&
+      (history.length > 0 || mentionsCollection(question, names) || index.search(question, QUERY_TOP_K).length === 0);
 
     if (goAgent) {
       const { answer, readPaths } = await runAgentQuery(dir, question, {
@@ -207,6 +216,7 @@ export async function query(topicId: string, question: string, opts: QueryOpts =
         ...(opts.model ? { model: opts.model } : {}),
         ...(opts.signal ? { signal: opts.signal } : {}),
         collections: names,
+        history,
       });
       const sources = agentSources(readPaths);
       return { answer, grounded: answer.trim() !== "" && sources.length > 0, sources };

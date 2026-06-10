@@ -8,7 +8,7 @@ import { relative } from "node:path";
 import { getProvider } from "../model/index.js";
 import { FileState } from "./fileState.js";
 import { runAgent } from "./loop.js";
-import { textOf, userText, type LoopMessage } from "./messages.js";
+import { assistantBlocks, textBlock, textOf, userText, type LoopMessage } from "./messages.js";
 import { querySystemPrompt } from "./systemPrompt.js";
 import { QUERY_TOOLS, ToolRegistry } from "./tools/registry.js";
 import type { ToolContext } from "./tools/types.js";
@@ -22,6 +22,8 @@ export interface AgentQueryOpts {
   signal?: AbortSignal;
   /** Collection names surfaced ambiently in the system prompt. */
   collections?: string[];
+  /** Prior completed exchanges (oldest first), seeded ahead of the question. */
+  history?: { q: string; a: string }[];
 }
 
 export interface AgentQueryResult {
@@ -40,7 +42,10 @@ export async function runAgentQuery(
   const fileState = new FileState();
   const ctx: ToolContext = { root, fileState, writesAllowed: false };
   const systemPrompt = querySystemPrompt({ collections: opts.collections });
-  const messages: LoopMessage[] = [userText(question)];
+  const messages: LoopMessage[] = [
+    ...(opts.history ?? []).flatMap((t) => [userText(t.q), assistantBlocks([textBlock(t.a)])]),
+    userText(question),
+  ];
 
   const signal = opts.signal ?? new AbortController().signal;
   const gen = runAgent(provider, registry, ctx, systemPrompt, messages, signal, {

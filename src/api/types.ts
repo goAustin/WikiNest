@@ -58,6 +58,12 @@ export interface QuerySource {
   content?: string; // first ~240 chars of the section (BM25 only)
 }
 
+/** One completed prior exchange, sent by the client so follow-ups carry context. */
+export interface QueryTurn {
+  q: string;
+  a: string;
+}
+
 export interface QueryResult {
   answer: string;
   /** True when the answer came from the model (vs a refusal / not-indexed short-circuit). */

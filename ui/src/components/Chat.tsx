@@ -1,17 +1,17 @@
 /* Ambient ask bar + docked chat pane. Wired to the real streaming query API:
    answers stream token-by-token over SSE, citations resolve to the returned source
    list, and "File into wiki" persists the answer through the real fileAnswer op. */
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { Ic } from "./icons";
 import { Inline, WikiLink, Citation } from "./Reader";
 import { suggested as SUGGESTED } from "../data/models";
 import type { PageSummary } from "../api/client";
-import type { Conversation, Ctx, Model, Provider } from "../types";
+import type { Ctx, Model, Provider, Turn } from "../types";
 
 // ---- ambient ask bar ----
-export function AskBar({ onAsk, hidden }: { onAsk: (q: string) => void; hidden: boolean }) {
+export function AskBar({ onAsk, hidden, busy }: { onAsk: (q: string) => void; hidden: boolean; busy?: boolean }) {
   const [v, setV] = useState("");
-  const submit = () => { if (v.trim()) { onAsk(v.trim()); setV(""); } };
+  const submit = () => { if (v.trim() && !busy) { onAsk(v.trim()); setV(""); } };
   return (
     <div className="askbar-wrap" style={{ opacity: hidden ? 0 : 1, pointerEvents: hidden ? "none" : "auto" }}>
       <div className="askbar">
@@ -22,7 +22,7 @@ export function AskBar({ onAsk, hidden }: { onAsk: (q: string) => void; hidden: 
           onChange={(e) => setV(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && submit()}
         />
-        <button className="ask-send" disabled={!v.trim()} onClick={submit}><Ic.arrowUp size={18} /></button>
+        <button className="ask-send" disabled={!v.trim() || busy} onClick={submit}><Ic.arrowUp size={18} /></button>
       </div>
     </div>
   );
@@ -31,7 +31,7 @@ export function AskBar({ onAsk, hidden }: { onAsk: (q: string) => void; hidden: 
 // ---- chat pane ----
 export function ChatPane({
   open,
-  conv,
+  turns,
   pages,
   onAsk,
   onFile,
@@ -45,10 +45,10 @@ export function ChatPane({
   onModelDownload,
 }: {
   open: boolean;
-  conv: Conversation | null;
+  turns: Turn[];
   pages: PageSummary[];
   onAsk: (q: string) => void;
-  onFile: () => void;
+  onFile: (turnId: number) => void;
   nav: (path: string) => void;
   ctx: Ctx;
   onClose: () => void;
@@ -59,7 +59,15 @@ export function ChatPane({
   onModelDownload: (model: Model, reachable: boolean) => void;
 }) {
   const [v, setV] = useState("");
-  const submit = () => { if (v.trim()) { onAsk(v.trim()); setV(""); } };
+  const streaming = turns.some((t) => !t.done);
+  const submit = () => { if (v.trim() && !streaming) { onAsk(v.trim()); setV(""); } };
+
+  // Keep the thread pinned to the bottom as turns append and answers stream.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el && open) el.scrollTop = el.scrollHeight;
+  }, [turns, open]);
 
   // Resolve a source id ("file.md#heading") to a display title + navigable path.
   const titleForSource = (id: string): string => {
@@ -72,18 +80,22 @@ export function ChatPane({
     nav(file.startsWith("wiki/") || file.startsWith("raw/") ? file : `wiki/${file}`);
   };
 
-  // citation numbering bound to this answer's source list
-  if (conv && conv.grounded) {
-    ctx.citeNum = (ref) => {
-      const exact = conv.sources.findIndex((s) => s.source === ref);
-      if (exact >= 0) return exact + 1;
-      const file = ref.split("#")[0];
-      const loose = conv.sources.findIndex((s) => s.source.split("#")[0] === file);
-      return loose >= 0 ? loose + 1 : "•";
-    };
-  }
+  // Citation numbering scoped to one turn's source list — a per-turn ctx copy, so one
+  // answer's numbering can't bleed into another turn (or back into the Reader).
+  const ctxFor = (turn: Turn): Ctx =>
+    !turn.grounded
+      ? ctx
+      : {
+          ...ctx,
+          citeNum: (ref) => {
+            const exact = turn.sources.findIndex((s) => s.source === ref);
+            if (exact >= 0) return exact + 1;
+            const file = ref.split("#")[0];
+            const loose = turn.sources.findIndex((s) => s.source.split("#")[0] === file);
+            return loose >= 0 ? loose + 1 : "•";
+          },
+        };
 
-  const streaming = conv ? !conv.done : false;
   // Filing runs the agent loop, so a chat-only model (tools:false) can't file —
   // querying needs no tools, so Q&A stays enabled regardless.
   const activeToolCapable = models.find((m) => m.id === activeModel)?.tools !== false;
@@ -97,8 +109,8 @@ export function ChatPane({
         <button className="icon-btn" onClick={onClose}><Ic.x size={16} /></button>
       </div>
 
-      <div className="chat-scroll">
-        {!conv && (
+      <div className="chat-scroll" ref={scrollRef}>
+        {turns.length === 0 && (
           <>
             <div className="chat-empty-label">Try asking</div>
             <div className="chat-suggest">
@@ -109,85 +121,89 @@ export function ChatPane({
           </>
         )}
 
-        {conv && (
-          <>
-            <div className="q-bubble">{conv.q}</div>
-            {conv.error ? (
-              <div className="a-block">
-                <div className="a-refuse">
-                  <Ic.alert className="ic" size={18} />
-                  <span className="a-text">{conv.error}</span>
+        {turns.map((turn) => {
+          const tctx = ctxFor(turn);
+          const turnStreaming = !turn.done;
+          return (
+            <React.Fragment key={turn.id}>
+              <div className="q-bubble">{turn.q}</div>
+              {turn.error ? (
+                <div className="a-block">
+                  <div className="a-refuse">
+                    <Ic.alert className="ic" size={18} />
+                    <span className="a-text">{turn.error}</span>
+                  </div>
                 </div>
-              </div>
-            ) : conv.grounded || streaming ? (
-              <div className="a-block">
-                <div className="a-by">
-                  <Ic.spark size={14} /> Grounded in your sources
-                  {conv.modelName && <span style={{ color: "var(--ink-faint)", fontWeight: 500 }}> · {conv.modelName}</span>}
-                </div>
-                <span className="a-text">
-                  <Inline content={conv.parts} ctx={ctx} />
-                  {streaming && <span className="cursor-blink" />}
-                </span>
-                {conv.done && conv.grounded && (
-                  <>
-                    {conv.sources.length > 0 && (
-                      <div className="sources-box">
-                        <div className="sources-head"><Ic.quote size={13} /> Sources · {conv.sources.length}</div>
-                        {conv.sources.map((s, i) => (
-                          <button key={i} className="src-item" onClick={() => navSource(s.source)}>
-                            <span className="src-num">{i + 1}</span>
-                            <span>
-                              <div className="src-title">
-                                {titleForSource(s.source)}
-                                {s.score != null && <span className="src-score">{s.score}</span>}
-                              </div>
-                              {s.heading && <div className="src-heading">{s.heading}</div>}
-                              <div className="src-path">{s.source}</div>
-                              {s.content && <div className="src-snippet">{s.content}</div>}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    <div className="file-cta">
-                      <button
-                        className={"btn-file" + (conv.filed ? " filed" : "")}
-                        onClick={() => { if (!conv.filed && !conv.filing && activeToolCapable) onFile(); }}
-                        disabled={conv.filed || conv.filing || !activeToolCapable}
-                      >
-                        {conv.filed ? <><Ic.check size={15} /> Filed into wiki</>
-                          : conv.filing ? <><span className="file-spin" /> Filing…</>
-                          : <><Ic.plus size={15} /> File into wiki</>}
-                      </button>
-                      {!conv.filed && !conv.filing && (
-                        <span className="file-hint">
-                          {activeToolCapable
-                            ? "Keep this answer as a permanent, linked page"
-                            : "This model is chat-only — switch to a tool-capable model to file."}
-                        </span>
+              ) : turn.grounded || turnStreaming ? (
+                <div className="a-block">
+                  <div className="a-by">
+                    <Ic.spark size={14} /> Grounded in your sources
+                    {turn.modelName && <span style={{ color: "var(--ink-faint)", fontWeight: 500 }}> · {turn.modelName}</span>}
+                  </div>
+                  <span className="a-text">
+                    <Inline content={turn.parts} ctx={tctx} />
+                    {turnStreaming && <span className="cursor-blink" />}
+                  </span>
+                  {turn.done && turn.grounded && (
+                    <>
+                      {turn.sources.length > 0 && (
+                        <div className="sources-box">
+                          <div className="sources-head"><Ic.quote size={13} /> Sources · {turn.sources.length}</div>
+                          {turn.sources.map((s, i) => (
+                            <button key={i} className="src-item" onClick={() => navSource(s.source)}>
+                              <span className="src-num">{i + 1}</span>
+                              <span>
+                                <div className="src-title">
+                                  {titleForSource(s.source)}
+                                  {s.score != null && <span className="src-score">{s.score}</span>}
+                                </div>
+                                {s.heading && <div className="src-heading">{s.heading}</div>}
+                                <div className="src-path">{s.source}</div>
+                                {s.content && <div className="src-snippet">{s.content}</div>}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
                       )}
-                    </div>
-                  </>
-                )}
-              </div>
-            ) : (
-              <div className="a-block">
-                <div className="a-refuse">
-                  <Ic.alert className="ic" size={18} />
-                  <span className="a-text"><Inline content={conv.parts} ctx={ctx} /></span>
+                      <div className="file-cta">
+                        <button
+                          className={"btn-file" + (turn.filed ? " filed" : "")}
+                          onClick={() => { if (!turn.filed && !turn.filing && activeToolCapable) onFile(turn.id); }}
+                          disabled={turn.filed || turn.filing || !activeToolCapable}
+                        >
+                          {turn.filed ? <><Ic.check size={15} /> Filed into wiki</>
+                            : turn.filing ? <><span className="file-spin" /> Filing…</>
+                            : <><Ic.plus size={15} /> File into wiki</>}
+                        </button>
+                        {!turn.filed && !turn.filing && (
+                          <span className="file-hint">
+                            {activeToolCapable
+                              ? "Keep this answer as a permanent, linked page"
+                              : "This model is chat-only — switch to a tool-capable model to file."}
+                          </span>
+                        )}
+                      </div>
+                    </>
+                  )}
                 </div>
-              </div>
-            )}
-          </>
-        )}
+              ) : (
+                <div className="a-block">
+                  <div className="a-refuse">
+                    <Ic.alert className="ic" size={18} />
+                    <span className="a-text"><Inline content={turn.parts} ctx={tctx} /></span>
+                  </div>
+                </div>
+              )}
+            </React.Fragment>
+          );
+        })}
       </div>
 
       <div className="chat-foot">
         <div className="chat-input">
           <input value={v} placeholder="Ask a follow-up…" onChange={(e) => setV(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && submit()} />
-          <button className="ask-send" disabled={!v.trim()} onClick={submit} style={{ width: 32, height: 32 }}>
+          <button className="ask-send" disabled={!v.trim() || streaming} onClick={submit} style={{ width: 32, height: 32 }}>
             <Ic.arrowUp size={16} />
           </button>
         </div>

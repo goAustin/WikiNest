@@ -9,7 +9,7 @@ import { AskBar, ChatPane } from "./Chat";
 import { IngestModal, HistoryModal, DownloadModal, Toast } from "./Modals";
 import * as api from "../api/client";
 import { mdToBlocks, parseInline, summaryOf } from "../lib/markdown";
-import type { Block, Conversation, Ctx, HistEntry, Model, PreviewEntry, Provider, ToastState } from "../types";
+import type { Block, Ctx, HistEntry, Model, PreviewEntry, Provider, ToastState, Turn } from "../types";
 
 /** "2 days ago" style relative time from an ISO date. */
 function relTime(iso: string): string {
@@ -37,7 +37,8 @@ export function App() {
   const [pageLoading, setPageLoading] = useState(false);
 
   const [chatOpen, setChatOpen] = useState(false);
-  const [conv, setConv] = useState<Conversation | null>(null);
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const nextTurnId = useRef(1);
   const [preview, setPreview] = useState<{ entry: PreviewEntry; rect: DOMRect } | null>(null);
   const [modal, setModal] = useState<"ingest" | "history" | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -294,59 +295,67 @@ export function App() {
   const ctx: Ctx = { nav, preview: showPreview, previewEnd: endPreview, citeNum: () => "•" };
 
   // ---- query (streamed) ----
-  const ask = useCallback((q: string) => {
+  // Appends a turn to the chat thread; prior completed turns ride along as `history` so
+  // follow-ups carry context. `reset` starts a fresh conversation (the ambient AskBar).
+  const ask = useCallback((q: string, opts?: { reset?: boolean }) => {
+    if (turns.some((t) => !t.done)) return; // one answer streams at a time
     setChatOpen(true);
-    setConv({ q, modelName: modelName(activeModel), parts: [], answerText: "", sources: [], grounded: true, done: false, filing: false, filed: false });
+    const id = nextTurnId.current++;
+    const prior = opts?.reset ? [] : turns;
+    const history = prior
+      .filter((t) => t.done && !t.error && t.answerText)
+      .slice(-6)
+      .map((t) => ({ q: t.q, a: t.answerText }));
+    const upd = (patch: Partial<Turn>) => setTurns((ts) => ts.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+    setTurns([...prior, { id, q, modelName: modelName(activeModel), parts: [], answerText: "", sources: [], grounded: true, done: false, filing: false, filed: false }]);
     void (async () => {
       let acc = "";
       try {
         const result = await api.query(q, {
           model: activeModel,
           topic: topicId,
+          history,
           onDelta: (t) => {
             acc += t;
-            setConv((c) => (c && c.q === q ? { ...c, parts: parseInline(acc) } : c));
+            upd({ parts: parseInline(acc) });
           },
         });
-        setConv((c) =>
-          c && c.q === q
-            ? { ...c, parts: parseInline(result.answer), answerText: result.answer, sources: result.sources, grounded: result.grounded, done: true }
-            : c,
-        );
+        upd({ parts: parseInline(result.answer), answerText: result.answer, sources: result.sources, grounded: result.grounded, done: true });
       } catch (e) {
-        setConv((c) => (c && c.q === q ? { ...c, done: true, error: (e as Error).message } : c));
+        upd({ done: true, error: (e as Error).message });
       }
     })();
-  }, [activeModel, topicId]);
+  }, [turns, activeModel, topicId]);
 
-  // ---- file answer ----
-  const fileAnswer = useCallback(() => {
-    if (!conv || !conv.done || !conv.grounded || conv.filing || conv.filed) return;
-    const q = conv.q;
-    setConv((c) => (c && c.q === q ? { ...c, filing: true } : c));
+  // ---- file answer (per turn) ----
+  const fileAnswer = useCallback((turnId: number) => {
+    const turn = turns.find((t) => t.id === turnId);
+    if (!turn || !turn.done || !turn.grounded || turn.filing || turn.filed) return;
+    const upd = (patch: Partial<Turn>) => setTurns((ts) => ts.map((t) => (t.id === turnId ? { ...t, ...patch } : t)));
+    upd({ filing: true });
     void (async () => {
       try {
-        const result = await api.fileAnswer(q, conv.answerText, {
+        const result = await api.fileAnswer(turn.q, turn.answerText, {
           model: activeModel,
           topic: topicId,
           // Drive the busy state off real agent activity (mirrors the Importer).
-          onEvent: () => setConv((c) => (c && c.q === q ? { ...c, filing: true } : c)),
+          onEvent: () => upd({ filing: true }),
         });
         if (!result.committed) {
-          setConv((c) => (c && c.q === q ? { ...c, filing: false } : c));
+          upd({ filing: false });
           setToast({ msg: `Not filed (${result.terminal}) — nothing added.` });
           return;
         }
         cache.current.clear();
         await loadPages();
-        setConv((c) => (c && c.q === q ? { ...c, filing: false, filed: true } : c));
+        upd({ filing: false, filed: true });
         setToast({ msg: "Filed into wiki — a new linked page", action: result.page ? "View page" : undefined, target: result.page });
       } catch (e) {
-        setConv((c) => (c && c.q === q ? { ...c, filing: false } : c));
+        upd({ filing: false });
         setToast({ msg: `Filing failed: ${(e as Error).message}` });
       }
     })();
-  }, [conv, loadPages, activeModel, topicId]);
+  }, [turns, loadPages, activeModel, topicId]);
 
   const switchModel = (id: string) => {
     setActiveModel(id);
@@ -461,7 +470,7 @@ export function App() {
         onSwitchTopic={(id) => {
           if (id === topicId) return;
           topics.switchTopic(id);
-          setConv(null); // chat is per-topic
+          setTurns([]); // chat is per-topic
           const t = topics.topics.find((x) => x.id === id);
           if (t) setToast({ msg: `Switched to ${t.name}` });
         }}
@@ -488,7 +497,7 @@ export function App() {
           <button className="icon-btn" title="History & undo" onClick={openHistory}><Ic.clock size={18} /></button>
           <button className="icon-btn has-badge" title="Ask your wiki" onClick={() => setChatOpen((o) => !o)}>
             <Ic.spark size={18} style={{ color: chatOpen ? "var(--accent)" : undefined }} />
-            {conv && !chatOpen && <span className="badge-dot" />}
+            {turns.length > 0 && !chatOpen && <span className="badge-dot" />}
           </button>
         </div>
 
@@ -505,12 +514,12 @@ export function App() {
           onSetMember={onSetMember}
         />
 
-        {!chatOpen && <AskBar onAsk={ask} hidden={false} />}
+        {!chatOpen && <AskBar onAsk={(q) => ask(q, { reset: true })} hidden={false} busy={turns.some((t) => !t.done)} />}
       </div>
 
       <ChatPane
         open={chatOpen}
-        conv={conv}
+        turns={turns}
         pages={pages}
         onAsk={ask}
         onFile={fileAnswer}

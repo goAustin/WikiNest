@@ -77,6 +77,21 @@ function topicOf(v: unknown): string {
   return str(v) ?? "default";
 }
 
+// Conversation-history bounds: the server is the authoritative cap (the client also
+// trims, but only as a courtesy). Answers can be long; questions are short.
+const HISTORY_MAX_TURNS = 6;
+const HISTORY_MAX_ANSWER_CHARS = 8000;
+
+/** Validate the optional `history` body field; anything malformed ⇒ no history. */
+function parseHistory(v: unknown): { q: string; a: string }[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .map((t) => ({ q: str((t as Record<string, unknown>)?.q), a: str((t as Record<string, unknown>)?.a) }))
+    .filter((t): t is { q: string; a: string } => !!t.q && !!t.a)
+    .map((t) => ({ q: t.q, a: t.a.slice(0, HISTORY_MAX_ANSWER_CHARS) }))
+    .slice(-HISTORY_MAX_TURNS);
+}
+
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? "/", "http://localhost");
   const path = url.pathname;
@@ -193,6 +208,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       const result = await core.query(topicOf(body.topic), question, {
         model: str(body.model),
         signal: controller.signal,
+        history: parseHistory(body.history),
         onDelta: (text) => emit({ kind: "delta", text }),
       });
       emit({ kind: "done", result });

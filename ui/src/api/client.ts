@@ -187,12 +187,18 @@ export async function undo(topic: string = DEFAULT_TOPIC): Promise<{ undone: { o
   return res.json();
 }
 
+/** One completed prior exchange, sent so a follow-up question carries its context. */
+export interface QueryTurn {
+  q: string;
+  a: string;
+}
+
 /** Stream a grounded answer. `onDelta` receives answer text as it arrives. */
 export function query(
   question: string,
-  opts: { model?: string; topic?: string; onDelta?: (text: string) => void; signal?: AbortSignal } = {},
+  opts: { model?: string; topic?: string; history?: QueryTurn[]; onDelta?: (text: string) => void; signal?: AbortSignal } = {},
 ): Promise<QueryResult> {
-  return postSse("/query", { question, model: opts.model, topic: opts.topic ?? DEFAULT_TOPIC }, (e) => {
+  return postSse("/query", { question, model: opts.model, topic: opts.topic ?? DEFAULT_TOPIC, history: opts.history }, (e) => {
     if (e.kind === "delta") opts.onDelta?.(e.text);
   }, opts.signal) as Promise<QueryResult>;
 }
