@@ -106,6 +106,9 @@ const GROUPS: { label: string; kinds: string[] }[] = [
   { label: "Entities", kinds: ["entity"] },
   { label: "Summaries", kinds: ["summary"] },
   { label: "Filed answers", kinds: ["answer"] },
+  // Catch-all for wiki pages without a parseable `**Type:**` line (kind fallback "page"),
+  // so they stay reachable from the sidebar instead of only via links/collections/search.
+  { label: "Pages", kinds: ["page"] },
 ];
 
 // Shared drag bus: a page row is the source, a collection is the drop target. Dropping only
