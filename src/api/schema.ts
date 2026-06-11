@@ -39,8 +39,8 @@ export const TEMPLATES: { id: string; label: string; types: TopicType[] }[] = [
     id: "travel",
     label: "Travel",
     types: [
-      { id: "location", label: "Locations", rule: "a city, region, or neighborhood the trip moves through or stays in" },
-      { id: "attraction", label: "Attractions", rule: "a specific sight, activity, or place worth visiting" },
+      { id: "location", label: "Locations", rule: "a city, region, or neighborhood the trip moves through or stays in", coords: true },
+      { id: "attraction", label: "Attractions", rule: "a specific sight, activity, or place worth visiting", coords: true },
       { id: "cuisine", label: "Cuisine", rule: "a dish, food market, restaurant, or eating experience" },
       SUMMARY_TYPE,
     ],
@@ -115,7 +115,9 @@ export async function readSchema(dir: string): Promise<TopicSchema> {
           typeof (t as TopicType).label === "string" &&
           typeof (t as TopicType).rule === "string",
       )
-      .map((t) => ({ id: t.id, label: t.label, rule: t.rule }));
+      // `coords` passes through only as an explicit true, and never on `summary` —
+      // a summary is one-per-source by invariant, never a single place.
+      .map((t) => ({ id: t.id, label: t.label, rule: t.rule, ...(t.coords === true && t.id !== SUMMARY_TYPE.id ? { coords: true } : {}) }));
   } catch {
     /* absent or corrupt — fall back below */
   }

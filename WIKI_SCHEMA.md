@@ -49,15 +49,21 @@ All pages live in `wiki/` as markdown. Sources live in `raw/` and are
 
 ## Coordinates (`**Coords:**` line)
 
-Pages about **one physical place** (a city, sight, restaurant, hotel, trailhead…)
-may carry a single engine line directly under `**Type:**`:
+Geo is a **per-topic opt-in**: a type in the vault's `schema.json` may declare
+`"coords": true`, meaning its pages are single physical places (the travel template
+sets it on Locations and Attractions). Only such a page may carry a single engine
+line directly under `**Type:**`:
 
 ```
 **Coords:** 37.3891, -5.9845
 ```
 
-Decimal degrees, `lat, lng`. Written at **ingest time**; trip-map pins then derive
-their positions from this data instead of the model's spatial judgment.
+Decimal degrees, `lat, lng`. Written at **ingest time** (the ingest prompt teaches
+geocoding only in vaults whose schema has coord types); trip-map pins then derive
+their positions from this data instead of the model's spatial judgment. Pages that
+slipped through without coordinates can be **backfilled lazily**: when a plan is
+generated, the UI counts coord-typed pages with no Coords line and offers a
+one-click geocode operation (its own undoable commit).
 
 - **Provenance order:** coordinates found *in the source* (printed, or embedded in a
   maps URL) always beat model memory; model memory is used only when the place's
@@ -67,10 +73,9 @@ their positions from this data instead of the model's spatial judgment.
   degrade gracefully to schematic placement; a wrong coordinate is worse than none.
 - **Validated before commit** (`src/ops/coords.ts`, applied in the operation spine):
   unparseable, out-of-range (|lat| > 90, |lng| > 180), (0, 0), and duplicate lines
-  are stripped, so an invalid coordinate can never persist.
-- Not for summaries, concepts, people, or multi-stop routes — only single places.
-  For the engine kinds this is enforced in code (a Coords line on a `Summary` or
-  `Plan` page is stripped at commit); for schema-defined types it is a prompt rule.
+  are stripped — and so is any Coords line on a page whose type does **not** declare
+  `coords: true` (summaries, plans, concepts, people…). Placement is enforced in
+  code for every type, not by prompt alone.
 - Like `**Type:**`, the line is engine data: the reader hides it from the page body
   and surfaces it as a small chip in the page header.
 

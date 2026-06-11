@@ -14,6 +14,7 @@ import type { ToolContext } from "../agent/tools/types.js";
 import { commitOperation, restorePaths, type WikiRepo } from "../git/repo.js";
 import { getProvider } from "../model/index.js";
 import { assertModelCan, assertModelConfigured } from "../model/validate.js";
+import { readSchema } from "../api/schema.js";
 import { rebuildIndex } from "../search/reindex.js";
 import { sanitizeCoordsLines } from "./coords.js";
 
@@ -111,15 +112,20 @@ export async function runOperation(args: RunOperationArgs): Promise<OperationRes
 
   // Phase 9: before anything is committed, deterministically validate every
   // `**Coords:**` line the agent wrote on wiki pages — malformed/out-of-range/
-  // duplicate coordinates are stripped, valid ones normalized. The guard lives here,
-  // at the single commit chokepoint, so NO operation can persist an invalid
-  // coordinate regardless of which prompt produced it.
+  // duplicate coordinates are stripped, valid ones normalized, and (Phase 10) a
+  // line on any page whose schema type doesn't declare `coords: true` is stripped
+  // as a misfiling. The guard lives here, at the single commit chokepoint, so NO
+  // operation can persist an invalid coordinate regardless of which prompt
+  // produced it.
+  const coordTypes = new Set(
+    (await readSchema(ctx.root)).types.filter((t) => t.coords).map((t) => t.id),
+  );
   for (const rel of written) {
     if (!rel.startsWith("wiki/") || !rel.endsWith(".md")) continue;
     const abs = join(ctx.root, rel);
     try {
       const md = await readFile(abs, "utf8");
-      const { text } = sanitizeCoordsLines(md);
+      const { text } = sanitizeCoordsLines(md, coordTypes);
       if (text !== md) await writeFile(abs, text, "utf8");
     } catch {
       /* a written-then-deleted page; nothing to sanitize */

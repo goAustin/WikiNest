@@ -20,6 +20,33 @@ function typeName(id: string): string {
   return id.charAt(0).toUpperCase() + id.slice(1);
 }
 
+/**
+ * The ingest geocoding rule, generated from the topic's schema (Phase 10): present
+ * only when some type declares `coords: true`, and naming exactly those types — a
+ * vault with no place types gets no geocoding instructions at all (the commit-time
+ * validator strips strays regardless).
+ */
+function geocodeRule(types: TopicType[]): string {
+  const place = types.filter((t) => t.coords);
+  if (place.length === 0) return "";
+  const names = place.map((t) => `\`**Type:** ${typeName(t.id)}\``).join(" / ");
+  return `
+   - **Geocode place pages.** Only pages typed ${names} may carry coordinates. When
+     such a page is about ONE physical place (a city, sight, restaurant, hotel,
+     trailhead…), add a single \`**Coords:** <lat>, <lng>\` line directly under its
+     \`**Type:**\` line (decimal degrees, e.g. \`**Coords:** 37.3891, -5.9845\`).
+     Where the coordinates come from, in order:
+     1. THE SOURCE — printed coordinates, or a maps URL embedding them (e.g.
+        \`@37.38,-4.78\` / \`q=37.38,-4.78\`). Always preferred: it is grounded.
+     2. Your own knowledge, ONLY when you are confident of the place's identity and
+        location. Match decimals to certainty: 2 decimals ≈ a town, 3–4 ≈ an exact
+        site. Never give more decimals than you actually know.
+     If you are not confident, OMIT the line — a missing coordinate degrades the map
+     gracefully; a wrong one poisons it. Never add Coords to any other page type, and
+     don't touch an existing Coords line unless the source gives a better (grounded)
+     value.`;
+}
+
 /** The agent's categorize instruction, generated from the topic's schema. */
 function categorizeRule(types: TopicType[]): string {
   return (
@@ -70,20 +97,7 @@ Ingest workflow (follow in order):
 2. Write a concise **Summary page** for this source in \`${wikiDir}/\` (one per source).
 3. Create or update the knowledge pages the source touches — typed per the categorize
    rules above — wiring wikilinks in both directions. Read any existing page before
-   editing it.
-   - **Geocode place pages.** When a page is about ONE physical place (a city, sight,
-     restaurant, hotel, trailhead…), add a single \`**Coords:** <lat>, <lng>\` line
-     directly under its \`**Type:**\` line (decimal degrees, e.g.
-     \`**Coords:** 37.3891, -5.9845\`). Where the coordinates come from, in order:
-     1. THE SOURCE — printed coordinates, or a maps URL embedding them (e.g.
-        \`@37.38,-5.99\` / \`q=37.38,-5.99\`). Always preferred: it is grounded.
-     2. Your own knowledge, ONLY when you are confident of the place's identity and
-        location. Match decimals to certainty: 2 decimals ≈ a town, 3–4 ≈ an exact
-        site. Never give more decimals than you actually know.
-     If you are not confident, OMIT the line — a missing coordinate degrades the map
-     gracefully; a wrong one poisons it. Don't add Coords to pages that aren't a
-     single place (summaries, concepts, people, multi-stop routes), and don't touch
-     an existing Coords line unless the source gives a better (grounded) value.
+   editing it.${geocodeRule(types)}
 4. Update \`${wikiDir}/index.md\` so the new/changed pages are discoverable (add them to
    the right section with a one-line gloss).
 5. Append exactly ONE entry to \`${wikiDir}/log.md\` in its documented format
@@ -139,6 +153,37 @@ Filing workflow:
    exists).
 5. Append exactly ONE entry to \`${wikiDir}/log.md\` (\`## <timestamp> — filed plan —
    <short title>\`, with \`- created:\` / \`- updated:\` wikilink lines).`;
+}
+
+/** Phase 10 — lazy geocode backfill: add Coords lines to listed place pages. */
+export function geocodeSystemPrompt(opts: PromptOptions = {}): string {
+  const wikiDir = opts.wikiDir ?? "wiki";
+  const types = opts.types ?? templateById("knowledge").types;
+  return `You are adding stored coordinates to place pages in a local markdown wiki, so
+trip maps can derive pin positions from data instead of judgment. The user message lists
+pages typed as places that have no \`**Coords:**\` line yet.
+
+${preamble(wikiDir, types)}
+
+Geocode workflow (follow in order):
+1. For EACH listed page: \`task_read\` it, then decide where its coordinates come from:
+   - THE PAGE ITSELF — printed coordinates, or a maps URL embedding them (e.g.
+     \`@37.38,-4.78\` / \`q=37.38,-4.78\`). Always preferred: it is grounded.
+   - Your own knowledge, ONLY when you are confident of the place's identity and
+     location. Match decimals to certainty: 2 decimals ≈ a town, 3–4 ≈ an exact site.
+     Never give more decimals than you actually know.
+   If you are not confident, leave the page UNTOUCHED — a missing coordinate degrades
+   the map gracefully; a wrong one poisons it.
+2. To add a coordinate, \`task_edit\` the page to insert a single
+   \`**Coords:** <lat>, <lng>\` line (decimal degrees) directly under its \`**Type:**\`
+   line. Change NOTHING else on the page.
+3. If you added any coordinates, append exactly ONE entry to \`${wikiDir}/log.md\`
+   (\`## <timestamp> — geocoded — <n> pages\` with a \`- updated:\` wikilink line per
+   page), using the timestamp given in the user message. The log is newest-at-the-
+   bottom, so do this as a whole-file rewrite: \`task_read\` \`${wikiDir}/log.md\`, then
+   \`task_write\` it back with every existing entry unchanged and your new entry after
+   the last one. If you added no coordinates, make NO changes at all and stop — a
+   no-op is fine.`;
 }
 
 /** Phase 7 — one-time re-categorization after a topic's page-type schema changed. */

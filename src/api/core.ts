@@ -16,6 +16,8 @@ import { runAgentQuery } from "../agent/queryAgent.js";
 import { ensureRepo, history as gitHistory, readFileAt, undoCommit, undoLast } from "../git/repo.js";
 import { ingest as ingestOp } from "../ops/ingest.js";
 import { fileAnswer as fileAnswerOp } from "../ops/fileAnswer.js";
+import { geocodePlaces as geocodeOp } from "../ops/geocode.js";
+import { hasValidCoords } from "../ops/coords.js";
 import { renameSource as renameSourceOp } from "../ops/renameSource.js";
 import { KbIndex } from "../search/bm25.js";
 import { runQuery, CANNOT_CONFIRM_MESSAGE, NOT_INDEXED_MESSAGE } from "../search/query.js";
@@ -325,6 +327,51 @@ export async function fileAnswer(
     terminal: r.terminal,
     page: primaryPage(r.touched),
   };
+}
+
+/**
+ * Phase 10 — the place pages still missing a stored coordinate: pages whose schema
+ * type declares `coords: true` but that carry no valid `**Coords:**` line. Empty for
+ * vaults whose schema has no geo types (geo is a per-topic opt-in). This is what the
+ * plan pane's "geocode" affordance counts; the backfill op below works through it.
+ */
+export async function ungeocodedPlaces(topicId: string): Promise<{ places: PageSummary[] }> {
+  const dir = await ensureTopicVault(topicId);
+  const { types } = await readSchema(dir);
+  const coordIds = new Set(types.filter((t) => t.coords).map((t) => t.id));
+  if (coordIds.size === 0) return { places: [] };
+
+  const rels: string[] = [];
+  await walkMarkdown(dir, "wiki", rels);
+  const typeIds = new Set(types.map((t) => t.id));
+  const places: PageSummary[] = [];
+  for (const rel of rels.sort()) {
+    const markdown = await readFile(join(dir, rel), "utf8");
+    const { kind, group } = classify(rel, markdown, typeIds);
+    if (!coordIds.has(kind) || hasValidCoords(markdown)) continue;
+    places.push({ path: rel, title: titleOf(rel, markdown), kind, group });
+  }
+  return { places };
+}
+
+/**
+ * Backfill coordinates onto every ungeocoded place page — one reversible agent
+ * operation (the lazy half of Phase 9's ingest-time geocoding). The page list is
+ * recomputed server-side so a stale client can't re-geocode pages that already
+ * gained coords. `committed: false` with `terminal: "end_turn"` means the model
+ * wasn't confident of any location (a legitimate no-op).
+ */
+export async function geocodePlaces(topicId: string, opts: IngestOpts): Promise<MutationResult> {
+  const workspaceRoot = await ensureTopicVault(topicId);
+  const { places } = await ungeocodedPlaces(topicId);
+  const r = await geocodeOp({
+    paths: places.map((p) => p.path),
+    workspaceRoot,
+    onEvent: opts.onEvent,
+    signal: opts.signal,
+    model: opts.model,
+  });
+  return { committed: r.committed, oid: r.oid, touched: r.touched, terminal: r.terminal, page: primaryPage(r.touched) };
 }
 
 /**

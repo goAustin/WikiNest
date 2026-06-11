@@ -1,22 +1,16 @@
 // Phase 9 — deterministic guard for `**Coords:** <lat>, <lng>` lines (the geocoding
 // engine line on place pages, see WIKI_SCHEMA.md). The agent proposes coordinates at
 // ingest time; this validator decides what may be COMMITTED: parseable, in-range,
-// non-degenerate, at most one per page. Anything else is stripped before the commit,
-// so a malformed or absurd coordinate can never persist — precision is bounded by
-// code, not by trusting the model.
+// non-degenerate, at most one per page, and only on pages whose schema type declares
+// `coords: true` (Phase 10 — geo is a per-topic opt-in). Anything else is stripped
+// before the commit, so a malformed, absurd, or mis-placed coordinate can never
+// persist — precision is bounded by code, not by trusting the model.
 
 /** A whole line carrying coordinates: `**Coords:** 37.3891, -5.9845`. */
 const COORDS_LINE = /^\*\*Coords:\*\*(.*)$/;
 
-/**
- * Engine page types that are never a single place — a Coords line on them is a
- * misfiling (observed live: a weak model geocoding the source's Summary page), so it
- * is stripped regardless of the value. Only the engine-invariant ids are matched here
- * (`summary` always exists with that id — api/schema.ts re-adds it; `Plan` pages get
- * their geography from the ```map fence): schema-defined types are user vocabulary
- * that code can't classify, so their placement stays a prompt rule.
- */
-const NON_PLACE_TYPE = /^\*\*Type:\*\*\s*(Summary|Plan)\s*$/im;
+/** The page's `**Type:**` word (loose tail, mirroring core's classify()). */
+const TYPE_LINE = /^\*\*Type:\*\*\s*(\w+)/m;
 
 /** The payload: exactly two plain decimal numbers, comma-separated. */
 const COORDS_VALUE = /^\s*(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/;
@@ -33,16 +27,35 @@ export function parseCoordsValue(payload: string): { lat: number; lng: number } 
   return { lat, lng };
 }
 
+/** Whether the page already carries a valid `**Coords:**` line. */
+export function hasValidCoords(markdown: string): boolean {
+  for (const line of markdown.split("\n")) {
+    const m = line.trim().match(COORDS_LINE);
+    if (m && parseCoordsValue(m[1])) return true;
+  }
+  return false;
+}
+
 /**
  * Sanitize every `**Coords:**` line in a page's markdown: an invalid payload is
  * dropped (the line is removed, content above/below untouched), a valid one is
  * normalized to `**Coords:** <lat>, <lng>` — keeping the agent's decimals, which
  * signal precision (2 ≈ a town, 3–4 ≈ an exact site). Only the first valid line
  * survives; duplicates are dropped.
+ *
+ * `coordTypes` is the set of schema type ids declaring `coords: true` for this
+ * vault: a Coords line on any other page is a misfiling (observed live: a weak
+ * model geocoding the source's Summary page) and is stripped regardless of value.
+ * Engine kinds — Summary, Plan, index/log, filed answers — are never in the set,
+ * and a vault with no geo types keeps no Coords line at all.
  */
-export function sanitizeCoordsLines(markdown: string): { text: string; dropped: number } {
+export function sanitizeCoordsLines(
+  markdown: string,
+  coordTypes: ReadonlySet<string>,
+): { text: string; dropped: number } {
+  const type = markdown.match(TYPE_LINE)?.[1]?.toLowerCase();
+  let kept = !(type && coordTypes.has(type)); // non-place page → keep none, drop all
   let dropped = 0;
-  let kept = NON_PLACE_TYPE.test(markdown); // non-place page → keep none, drop all
   const lines = markdown.split("\n").map((line) => {
     const m = line.trim().match(COORDS_LINE);
     if (!m) return line;

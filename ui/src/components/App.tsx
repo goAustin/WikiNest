@@ -344,6 +344,14 @@ export function App() {
           },
         });
         upd({ parts: parseInline(result.answer), answerText: result.answer, sources: result.sources, grounded: result.grounded, done: true });
+        // Plan turns: surface how many place pages lack stored coordinates, so the
+        // user can backfill them (Phase 10) instead of living with schematic pins.
+        if (opts?.mode === "plan" && result.grounded) {
+          try {
+            const { places } = await api.ungeocoded(topicId);
+            if (places.length > 0) upd({ ungeocoded: places.length });
+          } catch { /* advisory only — a failed count just hides the banner */ }
+        }
       } catch (e) {
         upd({ done: true, error: (e as Error).message });
       }
@@ -377,6 +385,36 @@ export function App() {
       } catch (e) {
         upd({ filing: false });
         setToast({ msg: `Filing failed: ${(e as Error).message}` });
+      }
+    })();
+  }, [turns, loadPages, activeModel, topicId]);
+
+  // ---- geocode backfill (per plan turn) ----
+  // Runs the Phase 10 op: the server recomputes the ungeocoded list and the agent
+  // adds Coords lines it is confident of, as one undoable commit. The banner count
+  // is refreshed afterwards — the model legitimately skips places it can't pin.
+  const geocodeTurn = useCallback((turnId: number) => {
+    const turn = turns.find((t) => t.id === turnId);
+    if (!turn || turn.geocoding) return;
+    const upd = (patch: Partial<Turn>) => setTurns((ts) => ts.map((t) => (t.id === turnId ? { ...t, ...patch } : t)));
+    upd({ geocoding: true });
+    void (async () => {
+      try {
+        const result = await api.geocodeBackfill({ model: activeModel, topic: topicId });
+        if (!result.committed) {
+          upd({ geocoding: false, ungeocoded: undefined });
+          setToast({ msg: "No coordinates added — the model wasn't confident of any location." });
+          return;
+        }
+        cache.current.clear();
+        await loadPages();
+        const n = result.touched.filter((p) => p.startsWith("wiki/") && p !== "wiki/index.md" && p !== "wiki/log.md").length;
+        const { places } = await api.ungeocoded(topicId);
+        upd({ geocoding: false, ungeocoded: places.length || undefined });
+        setToast({ msg: `Stored coordinates on ${n} place${n === 1 ? "" : "s"} — future maps will use them.` });
+      } catch (e) {
+        upd({ geocoding: false });
+        setToast({ msg: `Geocoding failed: ${(e as Error).message}` });
       }
     })();
   }, [turns, loadPages, activeModel, topicId]);
@@ -577,6 +615,7 @@ export function App() {
         pages={pages}
         onAsk={ask}
         onFile={fileAnswer}
+        onGeocode={geocodeTurn}
         nav={nav}
         ctx={ctx}
         onClose={() => setChatOpen(false)}

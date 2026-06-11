@@ -143,6 +143,11 @@ export interface Turn {
   /** True while the answer is being persisted (the agent loop is running). */
   filing: boolean;
   filed: boolean;
+  /** Plan turns only (Phase 10): how many place pages lack stored coordinates —
+      drives the "geocode them" banner; absent/0 hides it. */
+  ungeocoded?: number;
+  /** True while the geocode-backfill op is running. */
+  geocoding?: boolean;
   error?: string;
 }
 

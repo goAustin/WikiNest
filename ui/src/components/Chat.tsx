@@ -36,6 +36,7 @@ export function ChatPane({
   pages,
   onAsk,
   onFile,
+  onGeocode,
   nav,
   ctx,
   onClose,
@@ -50,6 +51,7 @@ export function ChatPane({
   pages: PageSummary[];
   onAsk: (q: string, opts?: { mode?: "plan" }) => void;
   onFile: (turnId: number) => void;
+  onGeocode: (turnId: number) => void;
   nav: (path: string) => void;
   ctx: Ctx;
   onClose: () => void;
@@ -187,6 +189,30 @@ export function ChatPane({
                               </span>
                             </button>
                           ))}
+                        </div>
+                      )}
+                      {/* Phase 10 — lazy geocode backfill: a plan that found place pages
+                          without stored coordinates offers to fill them in (one undoable
+                          op); their pins fall back to schematic placement until then. */}
+                      {turn.mode === "plan" && !!turn.ungeocoded && (
+                        <div className="geo-cta">
+                          <Ic.pin size={13} />
+                          <span className="geo-text">
+                            {turn.ungeocoded} place page{turn.ungeocoded === 1 ? " has" : "s have"} no stored
+                            coordinates — their map pins use schematic placement.
+                          </span>
+                          <button
+                            className="geo-btn"
+                            disabled={turn.geocoding || !activeToolCapable}
+                            title={activeToolCapable
+                              ? "Store coordinates on those pages (one undoable operation)"
+                              : "This model is chat-only — switch to a tool-capable model to geocode."}
+                            onClick={() => onGeocode(turn.id)}
+                          >
+                            {turn.geocoding
+                              ? <><span className="file-spin" /> Geocoding…</>
+                              : <>Add coordinates</>}
+                          </button>
                         </div>
                       )}
                       <div className="file-cta">

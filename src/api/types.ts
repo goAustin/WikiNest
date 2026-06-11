@@ -21,6 +21,13 @@ export interface TopicType {
   id: string;
   label: string;
   rule: string;
+  /**
+   * True when this type's pages are single physical places that may carry a
+   * `**Coords:**` line (Phase 9/10). Geo is per-topic: only when some type in the
+   * vault's schema declares this does the ingest prompt teach geocoding, and the
+   * commit-time validator strips Coords lines from every other type's pages.
+   */
+  coords?: boolean;
 }
 
 /** A topic vault's page-type taxonomy, persisted at `<vault>/schema.json`. */

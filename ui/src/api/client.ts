@@ -15,6 +15,8 @@ export interface TopicType {
   id: string;
   label: string;
   rule: string;
+  /** True ⇒ this type's pages are single places that may carry a `**Coords:**` line. */
+  coords?: boolean;
 }
 
 export interface PageSummary {
@@ -318,6 +320,20 @@ export function setCollectionColor(id: string, color: string, topic: string = DE
 /** Move a collection up (dir<0) or down (dir>0) in the display order. */
 export function reorderCollection(id: string, dir: number, topic: string = DEFAULT_TOPIC): Promise<CollectionsResult> {
   return postJson("/collections/reorder", { id, dir, topic });
+}
+
+/** The place pages still missing a stored coordinate (empty for topics without geo types). */
+export function ungeocoded(topic: string = DEFAULT_TOPIC): Promise<{ places: PageSummary[] }> {
+  return getJson(`/ungeocoded?topic=${encodeURIComponent(topic)}`);
+}
+
+/** Backfill coordinates onto the topic's ungeocoded place pages — one undoable agent op. */
+export function geocodeBackfill(
+  opts: { model?: string; topic?: string; onEvent?: (event: unknown) => void; signal?: AbortSignal } = {},
+): Promise<MutationResult> {
+  return postSse("/geocode", { model: opts.model, topic: opts.topic ?? DEFAULT_TOPIC }, (e) => {
+    if (e.kind === "event") opts.onEvent?.(e.event);
+  }, opts.signal) as Promise<MutationResult>;
 }
 
 /** Persist an approved answer as a wiki page (`mode: "plan"` → a wiki/plans/ Plan page). */

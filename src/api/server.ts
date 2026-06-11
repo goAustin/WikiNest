@@ -120,6 +120,9 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (method === "GET" && path === "/api/providers") {
     return send(res, 200, await core.listProviders());
   }
+  if (method === "GET" && path === "/api/ungeocoded") {
+    return send(res, 200, await core.ungeocodedPlaces(topicOf(url.searchParams.get("topic"))));
+  }
   if (method === "GET" && path === "/api/history") {
     const page = str(url.searchParams.get("page"));
     return send(res, 200, { commits: await core.history(topicOf(url.searchParams.get("topic")), page) });
@@ -258,6 +261,27 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
         return close();
       }
       const result = await core.switchSchema(topicOf(body.topic), template, {
+        signal: controller.signal,
+        model: str(body.model),
+        onEvent: (event) => emit({ kind: "event", event }),
+      });
+      emit({ kind: "done", result });
+    } catch (err) {
+      emit({ kind: "error", message: (err as Error).message });
+    }
+    return close();
+  }
+
+  // Backfill coordinates onto the topic's ungeocoded place pages — streams the agent
+  // op (Phase 10). One undoable commit, like ingest / file-answer; the page list is
+  // recomputed server-side.
+  if (method === "POST" && path === "/api/geocode") {
+    const body = await readJson(req);
+    const controller = new AbortController();
+    res.on("close", () => controller.abort()); // see /api/query — `res`, not `req`
+    const { emit, close } = openSse(res);
+    try {
+      const result = await core.geocodePlaces(topicOf(body.topic), {
         signal: controller.signal,
         model: str(body.model),
         onEvent: (event) => emit({ kind: "event", event }),
