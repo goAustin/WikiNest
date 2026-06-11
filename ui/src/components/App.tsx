@@ -31,6 +31,7 @@ function relTime(iso: string): string {
 
 export function App() {
   const [pages, setPages] = useState<api.PageSummary[]>([]);
+  const [types, setTypes] = useState<api.TopicType[]>([]);
   const [view, setView] = useState<string>("");
   const [curPage, setCurPage] = useState<api.PageContent | null>(null);
   const [blocks, setBlocks] = useState<Block[]>([]);
@@ -84,8 +85,9 @@ export function App() {
   const knownPaths = () => new Set(pages.map((p) => p.path));
 
   const loadPages = useCallback(async (): Promise<api.PageSummary[]> => {
-    const { pages: list } = await api.listPages(topicId);
+    const { pages: list, types: schemaTypes } = await api.listPages(topicId);
     setPages(list);
+    setTypes(schemaTypes ?? []);
     setPagesLoaded(true);
     return list;
   }, [topicId]);
@@ -480,6 +482,7 @@ export function App() {
     <div className="app">
       <Sidebar
         pages={pages}
+        types={types}
         current={view}
         nav={nav}
         collections={collections}
@@ -505,8 +508,11 @@ export function App() {
           if (t) setToast({ msg: `Switched to ${t.name}` });
         }}
         onRenameTopic={topics.renameTopic}
-        onAddTopic={(name) => {
-          topics.addTopic(name);
+        onAddTopic={(name, template) => {
+          const id = topics.addTopic(name);
+          // Provision the vault eagerly with the chosen schema template; on failure the
+          // vault still self-provisions lazily (knowledge schema) on first use.
+          api.createTopic(id, template).catch(() => {});
           setToast({ msg: `Created "${name.trim() || "New topic"}"` });
         }}
         onSetTopicColor={topics.setTopicColor}

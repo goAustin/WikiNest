@@ -177,7 +177,15 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     return send(res, 200, await core.reorderCollection(topicOf(body.topic), id, dir));
   }
 
-  // ---- topics (delete a whole workspace vault — irreversible; `default` is protected) ----
+  // ---- topics ----
+  // Create: provision the vault eagerly with a template's page-type schema (Phase 7).
+  if (method === "POST" && path === "/api/topics") {
+    const body = await readJson(req);
+    const id = str(body.topic);
+    if (!id) return send(res, 400, { error: "missing topic" });
+    return send(res, 200, await core.createTopic(id, str(body.template)));
+  }
+  // Delete a whole workspace vault — irreversible; `default` is protected.
   if (method === "POST" && path === "/api/topics/delete") {
     const body = await readJson(req);
     const id = str(body.topic);
@@ -221,6 +229,31 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
         history: parseHistory(body.history),
         ...(body.mode === "plan" ? { mode: "plan" as const } : {}),
         onDelta: (text) => emit({ kind: "delta", text }),
+      });
+      emit({ kind: "done", result });
+    } catch (err) {
+      emit({ kind: "error", message: (err as Error).message });
+    }
+    return close();
+  }
+
+  // Switch an existing topic's page-type schema — streams the re-categorization
+  // agent op (Phase 7). One undoable commit, like ingest / file-answer.
+  if (method === "POST" && path === "/api/topics/schema") {
+    const body = await readJson(req);
+    const template = str(body.template);
+    const controller = new AbortController();
+    res.on("close", () => controller.abort()); // see /api/query — `res`, not `req`
+    const { emit, close } = openSse(res);
+    try {
+      if (!template) {
+        emit({ kind: "error", message: "missing template" });
+        return close();
+      }
+      const result = await core.switchSchema(topicOf(body.topic), template, {
+        signal: controller.signal,
+        model: str(body.model),
+        onEvent: (event) => emit({ kind: "event", event }),
       });
       emit({ kind: "done", result });
     } catch (err) {

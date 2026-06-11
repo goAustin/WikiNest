@@ -3,16 +3,30 @@
 // framework. The core stores markdown; the UI renders it — so page payloads carry
 // raw `markdown`, and the client owns presentation (the design's Block model).
 
-export type PageKind =
-  | "index"
-  | "log"
-  | "concept"
-  | "entity"
-  | "summary"
-  | "answer"
-  | "plan"
-  | "source"
-  | "page";
+/**
+ * A page's kind: one of the engine kinds ("index" | "log" | "source" | "answer" |
+ * "plan" | "page") or a type id from the topic's schema (e.g. "concept", "entity",
+ * "location"). Open (`string`) since Phase 7 — each topic vault defines its own
+ * page-type taxonomy in `<vault>/schema.json`.
+ */
+export type PageKind = string;
+
+/**
+ * One page type in a topic's schema (Phase 7). The id is the singular word written
+ * in a page's `**Type:**` line (lowercase, matched case-insensitively); the label is
+ * the plural used for `index.md` sections and sidebar groups; the rule is the agent's
+ * one-sentence categorize instruction.
+ */
+export interface TopicType {
+  id: string;
+  label: string;
+  rule: string;
+}
+
+/** A topic vault's page-type taxonomy, persisted at `<vault>/schema.json`. */
+export interface TopicSchema {
+  types: TopicType[];
+}
 
 export type PageGroup = "wiki" | "raw";
 

@@ -17,6 +17,7 @@ import type { AgentEvent } from "../agent/loop.js";
 import { userText } from "../agent/messages.js";
 import type { ToolContext } from "../agent/tools/types.js";
 import { ensureRepo } from "../git/repo.js";
+import { readSchema } from "../api/schema.js";
 import { slugify } from "../search/tokenize.js";
 import { workspaceRoot } from "../workspace.js";
 import { ingestSystemPrompt } from "./prompts.js";
@@ -178,7 +179,7 @@ export async function ingest(args: IngestArgs): Promise<IngestResult> {
     result = await runOperation({
       repo,
       ctx,
-      systemPrompt: ingestSystemPrompt(),
+      systemPrompt: ingestSystemPrompt({ types: (await readSchema(root)).types }),
       seedMessages: [seed],
       commitMessage: (written) =>
         `ingest: ${basename(rawRel, extname(rawRel))}\n\n` +

@@ -12,17 +12,27 @@ grow as the wiki and the workflows mature.
 
 ## Page types
 
-- **Summary page** — a condensed view of a single ingested source (one summary
-  page per source in `raw/`).
-- **Entity page** — a person, place, organization, or thing referenced across
-  sources. Accumulates what the wiki knows about that entity.
-- **Concept page** — an idea or topic that spans sources (broader than a single
-  entity).
-- **Plan page** — an actionable output built *from* the wiki (currently: travel
-  itineraries). Lives in `wiki/plans/`, carries a `**Type:** Plan` line. See the
-  "Plan" workflow below for the format contract.
-- **`index.md`** _(special)_ — the orientation map the agent reads first.
-- **`log.md`** _(special)_ — append-only record, one entry per operation.
+Since Phase 7 the page-type taxonomy is **per-topic**: each vault defines its own
+types in `<vault>/schema.json` (seeded from a template at topic creation — knowledge,
+travel, message log — and editable per vault afterward). Each type has an `id` (the
+singular word written in a page's `**Type:**` line), a `label` (the plural used for
+`index.md` sections and the sidebar), and a `rule` (the agent's one-sentence
+categorize instruction). The knowledge template — Concepts, Entities, Summaries — is
+the default and the fallback for vaults with no `schema.json`.
+
+Two constraints hold across every schema:
+
+- a **`summary`** type always exists (one summary page per ingested source is how
+  `raw/` sources stay discoverable — an engine invariant, relabelable not removable);
+- the **engine kinds stay out of the schema**: `index.md` / `log.md` (the special
+  files below), raw sources, filed answers (`wiki/answers/`), Plan pages
+  (`wiki/plans/`, `**Type:** Plan`, see the "Plan" workflow), and the catch-all for
+  pages with no parseable type.
+
+Special files:
+
+- **`index.md`** — the orientation map the agent reads first.
+- **`log.md`** — append-only record, one entry per operation.
 
 All pages live in `wiki/` as markdown. Sources live in `raw/` and are
 **immutable** — the agent reads them but never edits them.
@@ -39,10 +49,11 @@ All pages live in `wiki/` as markdown. Sources live in `raw/` and are
 
 ## `index.md` format
 
-The orientation map. Lists the pages that exist, **grouped by kind** (Summaries,
-Entities, Concepts), each with a one-line gloss. It must stay scannable in a
-single read so the agent can orient and then drill into the right page. When it
-grows too large to read in one pass, shard it (deferred — see ARCHITECTURE §9).
+The orientation map. Lists the pages that exist, **grouped by the topic's types**
+(the labels from the vault's `schema.json`), each with a one-line gloss. It must
+stay scannable in a single read so the agent can orient and then drill into the
+right page. When it grows too large to read in one pass, shard it (deferred — see
+ARCHITECTURE §9).
 
 ## `log.md` format
 
@@ -121,7 +132,9 @@ v0.
 
 ## Co-evolution
 
-This file is the place to encode corrections. If the agent miscategorizes a
-page, under-links, writes summaries that are too long, or drifts from these
-conventions, **edit this schema** to make the desired behavior explicit rather
-than patching it in code.
+This file is the place to encode corrections to the **engine conventions** —
+workflows, linking, formats. If the agent under-links, writes summaries that are
+too long, or drifts from these conventions, **edit this file** rather than patching
+behavior in code. Corrections to **categorization** belong in the topic's own
+`schema.json`: refine the type's `rule` there (it feeds the agent's categorize
+instruction verbatim).

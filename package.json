@@ -16,6 +16,7 @@
     "history": "tsx scripts/history.ts",
     "serve": "tsx scripts/serve.ts",
     "check:api": "tsx scripts/check-api.ts",
+    "check:schema": "tsx scripts/check-schema.ts",
     "typecheck": "tsc --noEmit"
   },
   "keywords": [],

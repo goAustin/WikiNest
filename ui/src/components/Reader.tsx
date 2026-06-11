@@ -4,7 +4,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { Ic, type Icon } from "./icons";
 import { TopicSwitcher, TOPIC_COLORS, type Topic } from "./TopicSwitcher";
-import type { Collection, PageSummary } from "../api/client";
+import type { Collection, PageSummary, TopicType } from "../api/client";
 import type { Block as BlockT, Ctx, InlineContent, PreviewEntry } from "../types";
 
 // ---- inline renderer: turns string | array-of-parts into spans ----
@@ -81,14 +81,13 @@ export function PreviewCard({ data }: { data: { entry: PreviewEntry; rect: DOMRe
 
 function kindLabel(kind: string): string {
   switch (kind) {
-    case "entity": return "Entity";
-    case "concept": return "Concept";
-    case "summary": return "Summary";
     case "answer": return "Filed answer";
-    case "plan": return "Plan";
     case "source": return "Source";
     case "index": return "Index";
-    default: return "Page";
+    case "page": return "Page";
+    // A schema type id ("entity", "location", …) is its own singular label — just
+    // capitalized — so custom taxonomies need no label plumbing here.
+    default: return kind ? kind.charAt(0).toUpperCase() + kind.slice(1) : "Page";
   }
 }
 
@@ -104,16 +103,18 @@ function kindIcon(kind: string): Icon {
 }
 
 // ---- Sidebar (built from the live page catalog) ----
-const GROUPS: { label: string; kinds: string[] }[] = [
-  { label: "Concepts", kinds: ["concept"] },
-  { label: "Entities", kinds: ["entity"] },
-  { label: "Summaries", kinds: ["summary"] },
-  { label: "Filed answers", kinds: ["answer"] },
-  { label: "Plans", kinds: ["plan"] },
-  // Catch-all for wiki pages without a parseable `**Type:**` line (kind fallback "page"),
-  // so they stay reachable from the sidebar instead of only via links/collections/search.
-  { label: "Pages", kinds: ["page"] },
-];
+// The knowledge groups come from the topic's schema (Phase 7) — one per type, in
+// schema order — followed by the fixed engine-kind groups. "Pages" is the catch-all
+// for wiki pages without a parseable `**Type:**` line (kind fallback "page"), so they
+// stay reachable from the sidebar instead of only via links/collections/search.
+function buildGroups(types: TopicType[]): { label: string; kinds: string[] }[] {
+  return [
+    ...types.map((t) => ({ label: t.label, kinds: [t.id] })),
+    { label: "Filed answers", kinds: ["answer"] },
+    { label: "Plans", kinds: ["plan"] },
+    { label: "Pages", kinds: ["page"] },
+  ];
+}
 
 // Shared drag bus: a page row is the source, a collection is the drop target. Dropping only
 // adds a reference — it never changes the page's kind or the LLM's structure.
@@ -443,6 +444,7 @@ function NewCollectionRow({ onAdd }: { onAdd: (name: string) => void }) {
 
 export function Sidebar({
   pages,
+  types,
   current,
   nav,
   collections,
@@ -467,6 +469,8 @@ export function Sidebar({
   onDeleteTopic,
 }: {
   pages: PageSummary[];
+  /** The topic's schema types (from listPages) — the knowledge groups derive from them. */
+  types: TopicType[];
   current: string;
   nav: (path: string) => void;
   collections: Collection[];
@@ -488,7 +492,7 @@ export function Sidebar({
   emptyTopic: boolean;
   onSwitchTopic: (id: string) => void;
   onRenameTopic: (id: string, name: string) => void;
-  onAddTopic: (name: string) => void;
+  onAddTopic: (name: string, template: string) => void;
   onSetTopicColor: (id: string, color: string) => void;
   onDeleteTopic: (id: string) => void;
 }) {
@@ -531,7 +535,7 @@ export function Sidebar({
   const byPath = new Map(pages.map((p) => [p.path, p]));
 
   // Knowledge kind-groups with members present in the active topic (+ search filter).
-  const knowledge = GROUPS.map((g) => ({
+  const knowledge = buildGroups(types).map((g) => ({
     label: g.label,
     rows: pages.filter((p) => g.kinds.includes(p.kind) && match(p)),
   })).filter((g) => g.rows.length > 0);

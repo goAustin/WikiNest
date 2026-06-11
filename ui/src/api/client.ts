@@ -4,8 +4,18 @@
    screen in the 3.2 wiring step; this module is that seam, ready to consume. */
 
 // ---- wire shapes (kept in sync with src/api/types.ts) ----
-export type PageKind = "index" | "log" | "concept" | "entity" | "summary" | "answer" | "plan" | "source" | "page";
+/** Engine kinds ("index" | "log" | "source" | "answer" | "plan" | "page") plus the
+ *  topic schema's type ids (e.g. "concept", "location") — open since Phase 7. */
+export type PageKind = string;
 export type PageGroup = "wiki" | "raw";
+
+/** One page type in a topic's schema: id = the singular `**Type:**` word (lowercase),
+ *  label = the plural used for sidebar groups / index.md sections. */
+export interface TopicType {
+  id: string;
+  label: string;
+  rule: string;
+}
 
 export interface PageSummary {
   path: string;
@@ -174,7 +184,7 @@ async function postSse(
 
 const DEFAULT_TOPIC = "default";
 
-export function listPages(topic: string = DEFAULT_TOPIC): Promise<{ pages: PageSummary[] }> {
+export function listPages(topic: string = DEFAULT_TOPIC): Promise<{ pages: PageSummary[]; types: TopicType[] }> {
   return getJson(`/pages?topic=${encodeURIComponent(topic)}`);
 }
 
@@ -247,6 +257,11 @@ export function ingest(
 /** Rename a raw/ source file (name with or without `.md`). One undoable operation. */
 export function renameSource(path: string, name: string, topic: string = DEFAULT_TOPIC): Promise<RenameSourceResult> {
   return postJson("/source/rename", { path, name, topic });
+}
+
+/** Provision a new topic's vault with a template's page-type schema (Phase 7). */
+export function createTopic(topic: string, template: string): Promise<{ types: TopicType[] }> {
+  return postJson("/topics", { topic, template });
 }
 
 /**

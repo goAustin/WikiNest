@@ -23,6 +23,8 @@ import { rebuildIndex } from "../search/reindex.js";
 import { DEFAULT_TOPIC, deleteTopicVault, ensureTopicVault } from "../workspace.js";
 import { DEFAULT_MODEL, MODELS, modelById, PROVIDERS, probeLocal, type LocalProbe } from "../model/registry.js";
 import { COLLECTION_COLORS, newCollectionId, readCollections, writeCollections } from "./collections.js";
+import { readSchema, templateById, writeSchema } from "./schema.js";
+import { recategorize as recategorizeOp } from "../ops/recategorize.js";
 import type {
   Collection,
   CollectionsResult,
@@ -38,6 +40,7 @@ import type {
   QuerySource,
   QueryTurn,
   RenameSourceResult,
+  TopicType,
   UndoResult,
   UploadResult,
 } from "./types.js";
@@ -52,8 +55,8 @@ function titleOf(rel: string, markdown: string): string {
   return base.replace(MD, "");
 }
 
-/** Classify a page from its path + body (matches WIKI_SCHEMA page types). */
-function classify(rel: string, markdown: string): { kind: PageKind; group: PageGroup } {
+/** Classify a page from its path + body, against the topic's schema types (Phase 7). */
+function classify(rel: string, markdown: string, typeIds: ReadonlySet<string>): { kind: PageKind; group: PageGroup } {
   const group: PageGroup = rel.startsWith("raw/") ? "raw" : "wiki";
   if (rel === "wiki/index.md") return { kind: "index", group };
   if (rel === "wiki/log.md") return { kind: "log", group };
@@ -62,10 +65,8 @@ function classify(rel: string, markdown: string): { kind: PageKind; group: PageG
   if (rel.startsWith("wiki/plans/")) return { kind: "plan", group };
   // The schema records page type as a `**Type:** Entity (…)` line in the body.
   const t = markdown.match(/^\*\*Type:\*\*\s*(\w+)/m)?.[1]?.toLowerCase();
-  if (t === "entity") return { kind: "entity", group };
-  if (t === "concept") return { kind: "concept", group };
-  if (t === "summary") return { kind: "summary", group };
-  if (t === "plan") return { kind: "plan", group };
+  if (t && typeIds.has(t)) return { kind: t, group };
+  if (t === "plan") return { kind: "plan", group }; // engine kind — a filed plan outside plans/
   return { kind: "page", group };
 }
 
@@ -84,9 +85,14 @@ async function walkMarkdown(base: string, dir: string, out: string[]): Promise<v
   }
 }
 
-/** Catalog of every wiki page and raw source, for the browser. Reads no model. */
-export async function listPages(topicId: string = DEFAULT_TOPIC): Promise<{ pages: PageSummary[] }> {
+/**
+ * Catalog of every wiki page and raw source, for the browser, plus the topic's
+ * schema types (the sidebar's knowledge groups derive from them). Reads no model.
+ */
+export async function listPages(topicId: string = DEFAULT_TOPIC): Promise<{ pages: PageSummary[]; types: TopicType[] }> {
   const dir = await ensureTopicVault(topicId);
+  const { types } = await readSchema(dir);
+  const typeIds = new Set(types.map((t) => t.id));
   const rels: string[] = [];
   await walkMarkdown(dir, "wiki", rels);
   await walkMarkdown(dir, "raw", rels);
@@ -94,10 +100,10 @@ export async function listPages(topicId: string = DEFAULT_TOPIC): Promise<{ page
   const pages: PageSummary[] = [];
   for (const rel of rels.sort()) {
     const markdown = await readFile(join(dir, rel), "utf8");
-    const { kind, group } = classify(rel, markdown);
+    const { kind, group } = classify(rel, markdown, typeIds);
     pages.push({ path: rel, title: titleOf(rel, markdown), kind, group });
   }
-  return { pages };
+  return { pages, types };
 }
 
 /** A single page's content, or `null` if it does not exist / escapes the vault. */
@@ -113,7 +119,8 @@ export async function getPage(topicId: string, path: string): Promise<PageConten
     return null;
   }
   const markdown = await readFile(abs, "utf8");
-  const { kind, group } = classify(path, markdown);
+  const { types } = await readSchema(dir);
+  const { kind, group } = classify(path, markdown, new Set(types.map((t) => t.id)));
   return { path, title: titleOf(path, markdown), kind, group, markdown };
 }
 
@@ -370,6 +377,46 @@ export async function history(topicId: string, page?: string): Promise<HistoryEn
 export async function deleteTopic(topicId: string): Promise<{ deleted: boolean }> {
   await deleteTopicVault(topicId);
   return { deleted: true };
+}
+
+/**
+ * Provision a topic's vault eagerly with a template's page-type schema (Phase 7).
+ * An already-established vault (its git repo exists) keeps its schema untouched —
+ * changing an existing topic's taxonomy is `switchSchema`, which re-categorizes.
+ */
+export async function createTopic(topicId: string, template?: string): Promise<{ types: TopicType[] }> {
+  const dir = await ensureTopicVault(topicId);
+  try {
+    if ((await stat(join(dir, ".git"))).isDirectory()) return { types: (await readSchema(dir)).types };
+  } catch {
+    /* no repo yet — a fresh vault; the chosen schema goes into its baseline */
+  }
+  await writeSchema(dir, { types: templateById(template).types });
+  await ensureRepo(dir); // bake schema.json into the vault's baseline commit
+  return { types: templateById(template).types };
+}
+
+export interface SwitchSchemaOpts {
+  onEvent?: (event: AgentEvent) => void;
+  signal: AbortSignal;
+  model?: string;
+}
+
+/**
+ * Switch an existing topic to a different template and re-categorize its pages —
+ * one agent pass that re-types every knowledge page and rebuilds index.md, landing
+ * with schema.json in a single undoable commit (the doc's one-time re-categorization).
+ */
+export async function switchSchema(topicId: string, template: string, opts: SwitchSchemaOpts): Promise<MutationResult> {
+  const workspaceRoot = await ensureTopicVault(topicId);
+  const r = await recategorizeOp({
+    types: templateById(template).types,
+    workspaceRoot,
+    onEvent: opts.onEvent,
+    signal: opts.signal,
+    model: opts.model,
+  });
+  return { committed: r.committed, oid: r.oid, touched: r.touched, terminal: r.terminal };
 }
 
 // ---- Collections — the user's display-only page groupings (types.ts `Collection`) ----

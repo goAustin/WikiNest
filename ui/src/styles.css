@@ -143,6 +143,13 @@ button { font-family: inherit; cursor: pointer; }
 .tp-addform input:focus { box-shadow: 0 0 0 3px var(--accent-soft); }
 .tp-addform button { border: none; background: var(--ink); color: var(--paper); border-radius: 8px; padding: 0 13px; font-size: 13px; font-weight: 500; cursor: pointer; }
 .tp-addform button:disabled { background: #d8d0c2; cursor: default; }
+/* schema-template picker under the new-topic form (Phase 7) */
+.tp-addwrap { display: flex; flex-direction: column; gap: 4px; }
+.tp-templates { display: flex; flex-direction: column; gap: 3px; padding: 0 6px 6px; }
+.tp-tpl { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; border: 1px solid var(--accent-line); background: var(--paper); border-radius: 8px; padding: 5px 9px; cursor: pointer; text-align: left; }
+.tp-tpl.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.tp-tpl-name { font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.tp-tpl-hint { font-size: 11px; color: var(--ink-mute); }
 
 /* empty workspace state (a topic with no pages yet) */
 .side-empty { text-align: center; color: var(--ink-mute); font-size: 13px; line-height: 1.5; padding: 30px 22px; }

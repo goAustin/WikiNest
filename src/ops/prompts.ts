@@ -1,18 +1,40 @@
-// Write-mode system prompts for the two mutating operations (Phase 2.2 / 2.3). They
+// Write-mode system prompts for the mutating operations (Phase 2.2 / 2.3 / 7). They
 // extend the discipline of the read-only query prompt (src/agent/systemPrompt.ts)
 // but authorize edits, and they mirror the WIKI_SCHEMA.md workflows verbatim so the
 // schema stays the single tuning surface — co-evolve the schema, not these strings,
-// when the agent's behavior drifts.
+// when the agent's behavior drifts. Since Phase 7 the page-type taxonomy is no longer
+// hardcoded here: callers pass the topic's types (vault schema.json) and the kind
+// list + categorize rules are generated from them.
+
+import { templateById } from "../api/schema.js";
+import type { TopicType } from "../api/types.js";
 
 export interface PromptOptions {
   wikiDir?: string;
+  /** The topic's page types (schema.json); defaults to the knowledge template. */
+  types?: TopicType[];
+}
+
+/** "location" → "Location" — the singular form written in a `**Type:**` line. */
+function typeName(id: string): string {
+  return id.charAt(0).toUpperCase() + id.slice(1);
+}
+
+/** The agent's categorize instruction, generated from the topic's schema. */
+function categorizeRule(types: TopicType[]): string {
+  return (
+    `- Categorize correctly — every knowledge page carries a \`**Type:** <Type>\` line under
+  its title. The types for THIS wiki are:
+` + types.map((t) => `  - \`**Type:** ${typeName(t.id)}\` — ${t.rule}.`).join("\n")
+  );
 }
 
 /** Shared preamble: the wiki layout, the wikilink graph, and the editing rules. */
-function preamble(wikiDir: string): string {
+function preamble(wikiDir: string, types: TopicType[]): string {
+  const labels = types.map((t) => t.label).join(", ");
   return `The wiki lives in \`${wikiDir}/\`; pages are markdown. Two special files:
-- \`${wikiDir}/index.md\` — the orientation map: every page grouped by kind (Summaries,
-  Entities, Concepts) with a one-line gloss. READ THIS FIRST to see what already exists.
+- \`${wikiDir}/index.md\` — the orientation map: every page grouped by kind (${labels})
+  with a one-line gloss. READ THIS FIRST to see what already exists.
 - \`${wikiDir}/log.md\` — an append-only record, one entry per operation.
 Pages link with \`[[Page Name]]\`; a link \`[[Foo]]\` points to \`${wikiDir}/Foo.md\`. The
 wikilinks ARE the knowledge graph — link liberally and in BOTH directions (when you add
@@ -29,8 +51,7 @@ Your filesystem tools:
 Rules:
 - Sources in \`raw/\` are IMMUTABLE — never write or edit there; you only read them.
 - Use clear \`##\` headings: they are the retrieval and citation units for search.
-- Categorize correctly: a Summary is one source's condensed view; an Entity is a person/
-  place/org/thing; a Concept is an idea spanning sources.
+${categorizeRule(types)}
 - Don't invent facts. When finished, STOP with a one-line summary of the pages you
   created or updated — do not call another tool.`;
 }
@@ -38,16 +59,18 @@ Rules:
 /** Phase 2.2 — ingest one source into the wiki (WIKI_SCHEMA "Ingest" workflow). */
 export function ingestSystemPrompt(opts: PromptOptions = {}): string {
   const wikiDir = opts.wikiDir ?? "wiki";
+  const types = opts.types ?? templateById("knowledge").types;
   return `You are the ingest agent for a local markdown wiki. A new source has been added
 to \`raw/\` and its text is included in the user message. Fold it into the wiki.
 
-${preamble(wikiDir)}
+${preamble(wikiDir, types)}
 
 Ingest workflow (follow in order):
 1. Read \`${wikiDir}/index.md\` to orient.
-2. Write a concise **summary page** for this source in \`${wikiDir}/\` (one per source).
-3. Create or update the **entity** and **concept** pages the source touches, wiring
-   wikilinks in both directions. Read any existing page before editing it.
+2. Write a concise **Summary page** for this source in \`${wikiDir}/\` (one per source).
+3. Create or update the knowledge pages the source touches — typed per the categorize
+   rules above — wiring wikilinks in both directions. Read any existing page before
+   editing it.
 4. Update \`${wikiDir}/index.md\` so the new/changed pages are discoverable (add them to
    the right section with a one-line gloss).
 5. Append exactly ONE entry to \`${wikiDir}/log.md\` in its documented format
@@ -58,18 +81,19 @@ Ingest workflow (follow in order):
 /** Phase 2.3 — persist an approved answer as a durable page (WIKI_SCHEMA "Filing"). */
 export function fileAnswerSystemPrompt(opts: PromptOptions = {}): string {
   const wikiDir = opts.wikiDir ?? "wiki";
+  const types = opts.types ?? templateById("knowledge").types;
   return `You are filing an APPROVED answer back into a local markdown wiki, so a good
 exploration becomes a permanent, interlinked page. The question and the approved answer
 are in the user message. You are PERSISTING that answer — do not re-derive, re-answer, or
 change its substance.
 
-${preamble(wikiDir)}
+${preamble(wikiDir, types)}
 
 Filing workflow:
 1. Read \`${wikiDir}/index.md\` to orient.
-2. Create ONE new page capturing the answer (a Concept or Summary page, as fits), titled
-   so it's discoverable. Wire wikilinks to the existing pages it relates to, and add a
-   backlink to the new page from at least one of them.
+2. Create ONE new page capturing the answer (typed as whichever of this wiki's types
+   fits best), titled so it's discoverable. Wire wikilinks to the existing pages it
+   relates to, and add a backlink to the new page from at least one of them.
 3. Update \`${wikiDir}/index.md\` so the new page is listed.
 4. Append exactly ONE entry to \`${wikiDir}/log.md\` (\`## <timestamp> — filed answer —
    <short title>\`, with \`- created:\` / \`- updated:\` wikilink lines).
@@ -81,13 +105,14 @@ it is fine for a filing to be a no-op.`;
 /** Phase 6 — persist an approved travel plan as a `wiki/plans/` page. */
 export function filePlanSystemPrompt(opts: PromptOptions = {}): string {
   const wikiDir = opts.wikiDir ?? "wiki";
+  const types = opts.types ?? templateById("knowledge").types;
   return `You are filing an APPROVED travel plan into a local markdown wiki, so the
 itinerary becomes a permanent page the user can take on their trip. The request and the
 approved plan are in the user message. You are PERSISTING that plan — do not re-derive,
 re-plan, or change its substance (keep its day headings, tables, and Tip/Warning/Gap
 callouts byte-for-byte; they are a rendering contract).
 
-${preamble(wikiDir)}
+${preamble(wikiDir, types)}
 
 Filing workflow:
 1. Read \`${wikiDir}/index.md\` to orient.
@@ -96,9 +121,33 @@ Filing workflow:
    \`# <Trip Title>\`, then \`**Type:** Plan\` on its own line, then the approved plan
    verbatim.
 3. Add a backlink wikilink to the new plan from at least one related existing page
-   (a destination entity or concept page it cites), so the plan joins the graph.
+   (a knowledge page it cites, e.g. the destination's), so the plan joins the graph.
 4. Update \`${wikiDir}/index.md\` so the plan is listed (add a "Plans" section if none
    exists).
 5. Append exactly ONE entry to \`${wikiDir}/log.md\` (\`## <timestamp> — filed plan —
    <short title>\`, with \`- created:\` / \`- updated:\` wikilink lines).`;
+}
+
+/** Phase 7 — one-time re-categorization after a topic's page-type schema changed. */
+export function recategorizeSystemPrompt(opts: PromptOptions = {}): string {
+  const wikiDir = opts.wikiDir ?? "wiki";
+  const types = opts.types ?? templateById("knowledge").types;
+  return `You are re-categorizing a local markdown wiki whose page-type schema has just
+changed. The pages' CONTENT is fine — only their types are in the old vocabulary. The
+user message lists every page to re-type.
+
+${preamble(wikiDir, types)}
+
+Re-categorization workflow (follow in order):
+1. For EACH listed page: \`task_read\` it, then \`task_edit\` its \`**Type:** …\` line to
+   the best-fitting new type from the categorize rules above (add the line directly
+   under the \`#\` title if the page has none). Change NOTHING else in the page.
+2. Rewrite \`${wikiDir}/index.md\` so its sections are the new type labels, every listed
+   page appears under its new type, and each keeps a one-line gloss (reuse the existing
+   glosses). Leave any Plans / Filed answers sections as they are.
+3. Append exactly ONE entry to \`${wikiDir}/log.md\` (\`## <timestamp> — re-categorized —
+   <n> pages\` with a \`- updated:\` wikilink line per page), using the timestamp given in
+   the user message. The log is newest-at-the-bottom, so do this as a whole-file rewrite:
+   \`task_read\` \`${wikiDir}/log.md\`, then \`task_write\` it back with every existing entry
+   unchanged and your new entry after the last one.`;
 }

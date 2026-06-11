@@ -1,0 +1,7 @@
+{
+  "types": [
+    { "id": "concept", "label": "Concepts", "rule": "an idea or topic that spans sources (broader than a single entity)" },
+    { "id": "entity", "label": "Entities", "rule": "a person, place, organization, or thing referenced across sources" },
+    { "id": "summary", "label": "Summaries", "rule": "the condensed view of a single ingested source (one per source)" }
+  ]
+}

@@ -1,0 +1,97 @@
+// Per-topic page-type schema (Phase 7) — the low-level read/write of a vault's
+// taxonomy (`<vault>/schema.json`) plus the built-in templates that seed it. A leaf
+// module like collections.ts (types + node fs/path only) so the ops and prompts can
+// read a vault's types without importing the Core↔UI API. Unlike collections.json
+// (display-only, gitignored), schema.json shapes what the LLM writes, so it is
+// TRACKED in the vault's git — a schema switch and its re-categorization undo together.
+
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { TopicSchema, TopicType } from "./types.js";
+
+export function schemaPath(dir: string): string {
+  return join(dir, "schema.json");
+}
+
+// "One summary page per ingested source" is an engine invariant (it's how raw/
+// sources stay discoverable and citable), not a taxonomy choice — every schema
+// keeps a `summary` type. Relabelable, not removable (readSchema re-adds it).
+export const SUMMARY_TYPE: TopicType = {
+  id: "summary",
+  label: "Summaries",
+  rule: "the condensed view of a single ingested source (one per source)",
+};
+
+/** The built-in templates offered at topic creation. `knowledge` doubles as the
+ *  fallback for vaults with no schema.json (= exactly the pre-phase-7 taxonomy). */
+export const TEMPLATES: { id: string; label: string; types: TopicType[] }[] = [
+  {
+    id: "knowledge",
+    label: "Knowledge",
+    types: [
+      { id: "concept", label: "Concepts", rule: "an idea or topic that spans sources (broader than a single entity)" },
+      { id: "entity", label: "Entities", rule: "a person, place, organization, or thing referenced across sources" },
+      SUMMARY_TYPE,
+    ],
+  },
+  {
+    id: "travel",
+    label: "Travel",
+    types: [
+      { id: "location", label: "Locations", rule: "a city, region, or neighborhood the trip moves through or stays in" },
+      { id: "attraction", label: "Attractions", rule: "a specific sight, activity, or place worth visiting" },
+      { id: "cuisine", label: "Cuisine", rule: "a dish, food market, restaurant, or eating experience" },
+      SUMMARY_TYPE,
+    ],
+  },
+  {
+    id: "message-log",
+    label: "Message log",
+    types: [
+      { id: "person", label: "People", rule: "someone who appears in the messages" },
+      { id: "event", label: "Events", rule: "a gathering, decision, or happening the messages describe" },
+      { id: "note", label: "Key Notes", rule: "a key fact, commitment, or piece of information worth keeping" },
+      SUMMARY_TYPE,
+    ],
+  },
+];
+
+export function templateById(id: string | undefined): { id: string; label: string; types: TopicType[] } {
+  return TEMPLATES.find((t) => t.id === id) ?? TEMPLATES[0];
+}
+
+// A type id must be a single lowercase word: it's written as `**Type:** <Id>` in page
+// bodies and matched back by classify()'s `(\w+)` capture.
+const TYPE_ID = /^[a-z][a-z0-9]*$/;
+
+/**
+ * Read the vault's schema, normalizing away malformed rows. Missing/corrupt file or
+ * no valid types ⇒ the knowledge template (zero migration for pre-phase-7 vaults).
+ * The required `summary` type is re-added if a hand-edited file dropped it.
+ */
+export async function readSchema(dir: string): Promise<TopicSchema> {
+  let types: TopicType[] = [];
+  try {
+    const parsed = JSON.parse(await readFile(schemaPath(dir), "utf8")) as { types?: unknown };
+    const rows = Array.isArray(parsed.types) ? parsed.types : [];
+    types = rows
+      .filter(
+        (t): t is TopicType =>
+          !!t &&
+          typeof (t as TopicType).id === "string" &&
+          TYPE_ID.test((t as TopicType).id) &&
+          typeof (t as TopicType).label === "string" &&
+          typeof (t as TopicType).rule === "string",
+      )
+      .map((t) => ({ id: t.id, label: t.label, rule: t.rule }));
+  } catch {
+    /* absent or corrupt — fall back below */
+  }
+  if (types.length === 0) return { types: [...templateById("knowledge").types] };
+  if (!types.some((t) => t.id === SUMMARY_TYPE.id)) types.push(SUMMARY_TYPE);
+  return { types };
+}
+
+export async function writeSchema(dir: string, schema: TopicSchema): Promise<void> {
+  await writeFile(schemaPath(dir), JSON.stringify(schema, null, 2) + "\n", "utf8");
+}

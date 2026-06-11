@@ -9,6 +9,7 @@ import type { AgentEvent } from "../agent/loop.js";
 import { userText } from "../agent/messages.js";
 import type { ToolContext } from "../agent/tools/types.js";
 import { ensureRepo } from "../git/repo.js";
+import { readSchema } from "../api/schema.js";
 import { workspaceRoot } from "../workspace.js";
 import { fileAnswerSystemPrompt, filePlanSystemPrompt } from "./prompts.js";
 import { runOperation, type OperationResult } from "./runOperation.js";
@@ -47,10 +48,11 @@ export async function fileAnswer(args: FileAnswerArgs): Promise<OperationResult>
       `--- ${plan ? "REQUEST" : "QUESTION"} ---\n${args.question}\n\n--- APPROVED ${what} ---\n${args.answer}\n--- END ---`,
   );
 
+  const { types } = await readSchema(root);
   return runOperation({
     repo,
     ctx,
-    systemPrompt: plan ? filePlanSystemPrompt() : fileAnswerSystemPrompt(),
+    systemPrompt: plan ? filePlanSystemPrompt({ types }) : fileAnswerSystemPrompt({ types }),
     seedMessages: [seed],
     commitMessage: (written) =>
       `filed ${plan ? "plan" : "answer"}: ${titleFrom(args.question)}\n\n` + written.map((p) => `- ${p}`).join("\n"),
