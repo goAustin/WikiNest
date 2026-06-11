@@ -5,7 +5,8 @@ import React, { useState, useRef, useEffect } from "react";
 import { Ic, type Icon } from "./icons";
 import { TopicSwitcher, TOPIC_COLORS, type KnowledgeElementDraft, type Topic } from "./TopicSwitcher";
 import type { Collection, PageSummary, TopicType } from "../api/client";
-import { coordsOf, projectPins } from "../lib/geo";
+import { allPinsGeo, coordsOf, projectPins } from "../lib/geo";
+import { RealMap } from "./RealMap";
 import type { Block as BlockT, Ctx, InlineContent, PreviewEntry, TripMapData } from "../types";
 
 // ---- inline renderer: turns string | array-of-parts into spans ----
@@ -735,10 +736,15 @@ function buildCanvas(seed: number) {
 
 function TripMap({ data }: { data: TripMapData }) {
   const [active, setActive] = useState<number | null>(null);
+  // Phase 12: real tiles failed at runtime (offline / style fetch / no WebGL) —
+  // drop the cluster back to the stylized canvas for this render.
+  const [tilesFailed, setTilesFailed] = useState(false);
   const canvas = useRef(buildCanvas(mapSeed(data))).current;
   // Phase 9: pins carrying real lat/lng are projected (exact relative geography);
   // the rest keep their schematic x/y.
   const pos = projectPins(data.pins);
+  // Phase 12: the degradation ladder's top rung — every pin geocoded → real tiles.
+  const real = !tilesFailed && allPinsGeo(data.pins);
   return (
     <div className="tripmap">
       <div className="tripmap-head">
@@ -746,22 +752,28 @@ function TripMap({ data }: { data: TripMapData }) {
         {data.note && <span className="tripmap-note">{data.note}</span>}
       </div>
       <div className="mp-canvas">
-        <svg className="mp-svg" viewBox="0 0 1000 580" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-          <rect x="-20" y="-20" width="1040" height="620" fill="#f3efe7" />
-          {canvas.parks.map((p, i) => <ellipse key={i} cx={p[0]} cy={p[1]} rx={p[2]} ry={p[3]} fill="#e2ead5" />)}
-          <g stroke="#e7e3d8" strokeWidth="2" fill="none" strokeLinecap="round">{canvas.minor.map((d, i) => <path key={i} d={d} />)}</g>
-          <g stroke="#ccd6dd" strokeWidth="5.5" fill="none" strokeLinecap="round">{canvas.arter.map((d, i) => <path key={i} d={d} />)}</g>
-          <g stroke="#fbfaf6" strokeWidth="1.4" fill="none" strokeLinecap="round" opacity="0.5">{canvas.arter.map((d, i) => <path key={i} d={d} />)}</g>
-        </svg>
-        {data.pins.map((p, i) => (
-          <div key={i} className={"mp-pin " + (p.kind || "") + (active === i ? " active" : "")}
-            style={{ left: pos[i].x * 100 + "%", top: pos[i].y * 100 + "%" }}
-            onMouseEnter={() => setActive(i)} onMouseLeave={() => setActive((a) => (a === i ? null : a))}>
-            <span className="lbl">{p.title}</span>
-            <span className="bub">{p.n}</span>
-            <span className="tail" />
-          </div>
-        ))}
+        {real ? (
+          <RealMap pins={data.pins} active={active} onActive={setActive} onFail={() => setTilesFailed(true)} />
+        ) : (
+          <>
+            <svg className="mp-svg" viewBox="0 0 1000 580" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+              <rect x="-20" y="-20" width="1040" height="620" fill="#f3efe7" />
+              {canvas.parks.map((p, i) => <ellipse key={i} cx={p[0]} cy={p[1]} rx={p[2]} ry={p[3]} fill="#e2ead5" />)}
+              <g stroke="#e7e3d8" strokeWidth="2" fill="none" strokeLinecap="round">{canvas.minor.map((d, i) => <path key={i} d={d} />)}</g>
+              <g stroke="#ccd6dd" strokeWidth="5.5" fill="none" strokeLinecap="round">{canvas.arter.map((d, i) => <path key={i} d={d} />)}</g>
+              <g stroke="#fbfaf6" strokeWidth="1.4" fill="none" strokeLinecap="round" opacity="0.5">{canvas.arter.map((d, i) => <path key={i} d={d} />)}</g>
+            </svg>
+            {data.pins.map((p, i) => (
+              <div key={i} className={"mp-pin " + (p.kind || "") + (active === i ? " active" : "")}
+                style={{ left: pos[i].x * 100 + "%", top: pos[i].y * 100 + "%" }}
+                onMouseEnter={() => setActive(i)} onMouseLeave={() => setActive((a) => (a === i ? null : a))}>
+                <span className="lbl">{p.title}</span>
+                <span className="bub">{p.n}</span>
+                <span className="tail" />
+              </div>
+            ))}
+          </>
+        )}
       </div>
       <div className="tripmap-legend">
         {data.pins.map((p, i) => (

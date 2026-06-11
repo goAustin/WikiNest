@@ -363,13 +363,22 @@ button { font-family: inherit; cursor: pointer; }
 .mp-canvas { position: relative; width: 100%; height: 330px; background: #f3efe7; }
 .mp-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .mp-pin { position: absolute; transform: translate(-50%, -100%); z-index: 2; cursor: pointer; }
-.mp-pin .bub { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; font: 600 12px/1 var(--sans); border: 2px solid #fff; box-shadow: 0 2px 5px rgba(40,34,24,.3); transition: transform .14s ease; }
-.mp-pin .tail { position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 7px solid var(--accent); filter: drop-shadow(0 1px 1px rgba(40,34,24,.18)); }
-.mp-pin.stay .bub { background: var(--flag); } .mp-pin.stay .tail { border-top-color: var(--flag); }
-.mp-pin.trip .bub { background: #3f7d5a; } .mp-pin.trip .tail { border-top-color: #3f7d5a; }
-.mp-pin.active { z-index: 6; } .mp-pin.active .bub { transform: scale(1.18); }
-.mp-pin .lbl { position: absolute; left: 50%; bottom: calc(100% + 5px); transform: translateX(-50%); background: var(--ink); color: var(--paper); font: 500 11px/1 var(--sans); white-space: nowrap; padding: 5px 8px; border-radius: 6px; opacity: 0; pointer-events: none; transition: opacity .12s; box-shadow: var(--shadow-pop); }
-.mp-pin.active .lbl { opacity: 1; }
+.mp-pin .bub, .rm-pin .bub { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; font: 600 12px/1 var(--sans); border: 2px solid #fff; box-shadow: 0 2px 5px rgba(40,34,24,.3); transition: transform .14s ease; }
+.mp-pin .tail, .rm-pin .tail { position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 7px solid var(--accent); filter: drop-shadow(0 1px 1px rgba(40,34,24,.18)); }
+.mp-pin.stay .bub, .rm-pin.stay .bub { background: var(--flag); } .mp-pin.stay .tail, .rm-pin.stay .tail { border-top-color: var(--flag); }
+.mp-pin.trip .bub, .rm-pin.trip .bub { background: #3f7d5a; } .mp-pin.trip .tail, .rm-pin.trip .tail { border-top-color: #3f7d5a; }
+.mp-pin.active { z-index: 6; } .mp-pin.active .bub, .rm-pin.active .bub { transform: scale(1.18); }
+.mp-pin .lbl, .rm-pin .lbl { position: absolute; left: 50%; bottom: calc(100% + 5px); transform: translateX(-50%); background: var(--ink); color: var(--paper); font: 500 11px/1 var(--sans); white-space: nowrap; padding: 5px 8px; border-radius: 6px; opacity: 0; pointer-events: none; transition: opacity .12s; box-shadow: var(--shadow-pop); }
+.mp-pin.active .lbl, .rm-pin.active .lbl { opacity: 1; }
+
+/* Phase 12: real tiles (MapLibre + OpenFreeMap) — the ladder's top rung, rendered
+   when every pin in the cluster has stored coords. Markers reuse the pin visuals. */
+.rm-map { position: absolute; inset: 0; }
+.rm-map canvas { filter: sepia(.16) saturate(.92); } /* nudge OSM positron toward warm paper */
+.rm-pin { cursor: pointer; z-index: 2; }
+.rm-pin.active { z-index: 6; }
+.rm-map .maplibregl-ctrl-attrib { font: 500 9.5px/1.5 var(--sans); background: rgba(251,250,246,.8); }
+.rm-map .maplibregl-ctrl-attrib a { color: var(--ink-mute); }
 
 .tripmap-legend { display: flex; flex-direction: column; }
 .mp-stop { display: flex; align-items: flex-start; gap: 11px; width: 100%; text-align: left; padding: 11px 16px; border-top: 1px solid var(--line-soft); background: none; }
