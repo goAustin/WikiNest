@@ -8,6 +8,7 @@
 
 import { templateById } from "../api/schema.js";
 import type { TopicType } from "../api/types.js";
+import { geocodeConfigured } from "../geo/geocode.js";
 
 export interface PromptOptions {
   wikiDir?: string;
@@ -30,6 +31,16 @@ function geocodeRule(types: TopicType[]): string {
   const place = types.filter((t) => t.coords);
   if (place.length === 0) return "";
   const names = place.map((t) => `\`**Type:** ${typeName(t.id)}\``).join(" / ");
+  // Rank 2 of the provenance ladder: the verified lookup when the OpenCage adapter
+  // is configured; the model's own (confidence-bounded) memory only when it isn't.
+  const rank2 = geocodeConfigured()
+    ? `2. \`task_geocode\` — look the place up WITH the locality context the source
+        gives ("place, city, country"). Copy the returned \`**Coords:**\` line
+        exactly. If it reports no confident match — or the matched address is
+        clearly a different place — omit the line; never fall back to memory.`
+    : `2. Your own knowledge, ONLY when you are confident of the place's identity and
+        location. Match decimals to certainty: 2 decimals ≈ a town, 3–4 ≈ an exact
+        site. Never give more decimals than you actually know.`;
   return `
    - **Geocode place pages.** Only pages typed ${names} may carry coordinates. When
      such a page is about ONE physical place (a city, sight, restaurant, hotel,
@@ -38,9 +49,7 @@ function geocodeRule(types: TopicType[]): string {
      Where the coordinates come from, in order:
      1. THE SOURCE — printed coordinates, or a maps URL embedding them (e.g.
         \`@37.38,-4.78\` / \`q=37.38,-4.78\`). Always preferred: it is grounded.
-     2. Your own knowledge, ONLY when you are confident of the place's identity and
-        location. Match decimals to certainty: 2 decimals ≈ a town, 3–4 ≈ an exact
-        site. Never give more decimals than you actually know.
+     ${rank2}
      If you are not confident, OMIT the line — a missing coordinate degrades the map
      gracefully; a wrong one poisons it. Never add Coords to any other page type, and
      don't touch an existing Coords line unless the source gives a better (grounded)
@@ -73,7 +82,13 @@ Your filesystem tools:
   them instead of creating duplicates.
 - \`task_write\` — create a new page (or fully rewrite one you've read).
 - \`task_edit\` — exact, unique-match replacement in a page you've read; prefer it for
-  small updates to existing pages.
+  small updates to existing pages.${
+    geocodeConfigured() && types.some((t) => t.coords)
+      ? `
+- \`task_geocode\` — verified coordinates for ONE place ("place, city, country");
+  returns a ready-to-paste \`**Coords:**\` line (see the geocode rules).`
+      : ""
+  }
 
 Rules:
 - Sources in \`raw/\` are IMMUTABLE — never write or edit there; you only read them.
@@ -102,7 +117,9 @@ Ingest workflow (follow in order):
    the right section with a one-line gloss).
 5. Append exactly ONE entry to \`${wikiDir}/log.md\` in its documented format
    (\`## <timestamp> — ingest — <short title>\` then \`- created:\` / \`- updated:\` lines
-   with wikilinks). Newest at the bottom.`;
+   with wikilinks). The log is newest-at-the-bottom, so do this as a whole-file
+   rewrite: \`task_read\` \`${wikiDir}/log.md\`, then \`task_write\` it back with every
+   existing entry unchanged and your new entry after the last one.`;
 }
 
 /** Phase 2.3 — persist an approved answer as a durable page (WIKI_SCHEMA "Filing"). */
@@ -169,9 +186,17 @@ Geocode workflow (follow in order):
 1. For EACH listed page: \`task_read\` it, then decide where its coordinates come from:
    - THE PAGE ITSELF — printed coordinates, or a maps URL embedding them (e.g.
      \`@37.38,-4.78\` / \`q=37.38,-4.78\`). Always preferred: it is grounded.
-   - Your own knowledge, ONLY when you are confident of the place's identity and
+   ${
+     geocodeConfigured()
+       ? `- \`task_geocode\` — form the query from the page's title PLUS the locality
+     context the page gives (its city/region/country wikilinks and text), e.g.
+     "Namsan, Seoul, South Korea". Copy the returned \`**Coords:**\` line exactly.
+     If it reports no confident match — or the matched address is clearly a
+     different place — skip the page; never fall back to memory.`
+       : `- Your own knowledge, ONLY when you are confident of the place's identity and
      location. Match decimals to certainty: 2 decimals ≈ a town, 3–4 ≈ an exact site.
-     Never give more decimals than you actually know.
+     Never give more decimals than you actually know.`
+   }
    If you are not confident, leave the page UNTOUCHED — a missing coordinate degrades
    the map gracefully; a wrong one poisons it.
 2. To add a coordinate, \`task_edit\` the page to insert a single

@@ -78,6 +78,9 @@ export const PROVIDERS: ProviderSpec[] = [
   { id: "anthropic", label: "Anthropic", kind: "anthropic", envKey: "ANTHROPIC_API_KEY", mono: "A", color: "#c2683f" },
   { id: "openai", label: "OpenAI", kind: "openai", envKey: "OPENAI_API_KEY", baseURL: "https://api.openai.com/v1", mono: "O", color: "#3f7d5a" },
   { id: "deepseek", label: "DeepSeek", kind: "openai", envKey: "DEEPSEEK_API_KEY", baseURL: "https://api.deepseek.com", mono: "D", color: "#4f6bed" },
+  // International platform (platform.minimax.io). Pay-as-you-go "API Keys" (sk-api-…)
+  // auth here; Token-Plan "Subscription Keys" (sk-cp-…) do NOT — they 401 on this host
+  // and only work against the China platform (api.minimaxi.com). Verified live 2026-06-11.
   { id: "minimax", label: "MiniMax", kind: "openai", envKey: "MINIMAX_API_KEY", baseURL: "https://api.minimax.io/v1", mono: "M", color: "#d05fa0" },
   { id: "glm", label: "GLM (Zhipu)", kind: "openai", envKey: "GLM_API_KEY", baseURL: "https://open.bigmodel.cn/api/paas/v4", mono: "Z", color: "#2f7d8a" },
   // Local Ollama: keyless (no envKey), so it reports configured:true whenever the

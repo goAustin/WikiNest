@@ -66,8 +66,11 @@ generated, the UI counts coord-typed pages with no Coords line and offers a
 one-click geocode operation (its own undoable commit).
 
 - **Provenance order:** coordinates found *in the source* (printed, or embedded in a
-  maps URL) always beat model memory; model memory is used only when the place's
-  identity and location are confidently known.
+  maps URL) always win — they are the user's own saved truth. Next, the **OpenCage
+  geocoder** (`task_geocode`, available when `OPENCAGE_API_KEY` is set): the agent
+  supplies the disambiguating locality, the geocoder supplies verified numbers.
+  Model memory is a fallback only when no geocoder is configured, and only when the
+  place's identity and location are confidently known.
 - **Decimals signal precision:** 2 decimals ≈ a town, 3–4 ≈ an exact site. Never
   more decimals than actually known. When unsure, the line is **omitted** — maps
   degrade gracefully to schematic placement; a wrong coordinate is worse than none.

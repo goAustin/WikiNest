@@ -8,7 +8,9 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { runAgent, type AgentEvent, type TerminalReason } from "../agent/loop.js";
 import type { LoopMessage } from "../agent/messages.js";
-import { ToolRegistry } from "../agent/tools/registry.js";
+import { geocodeTool } from "../agent/tools/geocode.js";
+import { ALL_TOOLS, ToolRegistry } from "../agent/tools/registry.js";
+import { geocodeConfigured } from "../geo/geocode.js";
 import { resolveInRoot } from "../agent/tools/paths.js";
 import type { ToolContext } from "../agent/tools/types.js";
 import { commitOperation, restorePaths, type WikiRepo } from "../git/repo.js";
@@ -63,7 +65,9 @@ export async function runOperation(args: RunOperationArgs): Promise<OperationRes
   assertModelConfigured(model);
 
   const provider = getProvider(model);
-  const registry = new ToolRegistry();
+  // Write ops gain task_geocode when the OpenCage key is set (Phase 11). Presence is
+  // key-gated only; whether a prompt TEACHES it is schema-gated (coord types).
+  const registry = new ToolRegistry(geocodeConfigured() ? [...ALL_TOOLS, geocodeTool] : ALL_TOOLS);
   const messages: LoopMessage[] = [...seedMessages];
 
   // Track the paths THIS operation wrote, so a rollback reverts exactly those and
