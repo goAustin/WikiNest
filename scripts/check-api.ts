@@ -38,6 +38,11 @@ async function main(): Promise<void> {
 
   try {
     // --- listPages: catalog with correct classification ---
+    // First call provisions the skeleton vault; then drop in a typed page so the
+    // schema-driven classification is exercised (the skeleton ships no content pages).
+    await fetch(`${base}/api/pages`);
+    const { writeFile } = await import("node:fs/promises");
+    await writeFile(join(ws, "topics", "default", "wiki", "Ada Lovelace.md"), "# Ada Lovelace\n\n**Type:** Entity\n\nWrote the first published algorithm.\n", "utf8");
     const pagesRes = await fetch(`${base}/api/pages`);
     const { pages } = (await pagesRes.json()) as { pages: Array<Record<string, string>> };
     check("GET /api/pages → 200", pagesRes.status === 200);
@@ -46,7 +51,7 @@ async function main(): Promise<void> {
     check('index.md classified kind="index"', index?.kind === "index");
     const ada = pages.find((p) => p.path === "wiki/Ada Lovelace.md");
     check('"Ada Lovelace" classified kind="entity"', ada?.kind === "entity");
-    check("seed pages carry a derived title", ada?.title === "Ada Lovelace");
+    check("pages carry a derived title", ada?.title === "Ada Lovelace");
 
     // --- getPage: content + traversal containment ---
     const pageRes = await fetch(`${base}/api/page?path=${encodeURIComponent("wiki/index.md")}`);

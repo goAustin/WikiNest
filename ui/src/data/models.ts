@@ -4,7 +4,9 @@
    (GET /api/providers, via api.getProviders) so there's a single source of truth
    and the picker knows which providers actually have an API key configured (§3.3). */
 
+// Content-agnostic since the demo seed was removed — these must make sense
+// against whatever the user has (or hasn't) ingested yet.
 export const suggested = [
-  "Who designed the Analytical Engine?",
-  "What did Ada Lovelace contribute?",
+  "What does this topic cover so far?",
+  "Summarize my most recent source",
 ];

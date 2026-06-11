@@ -2,10 +2,10 @@
 // from the dev source repo, so each vault's per-operation git history (undo/history,
 // Phase 2.1) is independent of source-control. Each TOPIC is its own self-contained
 // vault at `workspace/topics/<id>/` (its own wiki/, raw/, .git and .kb index), so
-// different kinds of knowledge stay fully isolated. The seed pages are tracked in the
-// dev repo under `seed/` as the reproducible template; `ensureWorkspace` copies them
-// into a fresh vault on first use, so a clean clone still has a wiki to index and answer
-// from. See docs/phase-2-implementation.md §2.0.
+// different kinds of knowledge stay fully isolated. The skeleton vault (empty index.md
+// + log.md + the knowledge schema.json — no demo pages) is tracked in the dev repo
+// under `seed/`; `ensureWorkspace` copies it into a fresh vault on first use. See
+// docs/phase-2-implementation.md §2.0.
 
 import { cp, mkdir, readdir, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -97,9 +97,9 @@ export async function ensureWorkspace(dir: string = workspaceRoot()): Promise<st
 }
 
 /**
- * Ensure a topic's vault exists (migrate legacy → seed if empty) and return its root.
- * This is the topic-aware entry point used by the API; new topics are auto-provisioned
- * (seeded from `seed/`) the first time they're touched.
+ * Ensure a topic's vault exists (migrate legacy → skeleton if empty) and return its
+ * root. This is the topic-aware entry point used by the API; new topics are
+ * auto-provisioned (the empty skeleton from `seed/`) the first time they're touched.
  */
 export async function ensureTopicVault(id: string = DEFAULT_TOPIC): Promise<string> {
   return ensureWorkspace(topicVaultRoot(id));

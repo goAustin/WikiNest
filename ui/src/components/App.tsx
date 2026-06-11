@@ -473,7 +473,10 @@ export function App() {
 
   const activePages = pages.filter((p) => p.group === "wiki").length;
   const activeSources = pages.filter((p) => p.group === "raw").length;
-  const emptyTopic = pagesLoaded && pages.length === 0;
+  // "Empty" = no content yet. The skeleton vault always carries index.md + log.md,
+  // so count only real pages/sources — a fresh topic should show the empty-state
+  // guidance, not a lone Index row over a "No pages yet" map.
+  const emptyTopic = pagesLoaded && !pages.some((p) => p.kind !== "index" && p.kind !== "log");
 
   // Breadcrumb is topic-aware: active workspace name, then the page path.
   const crumb = [topics.active.name, ...(view ? view.split("/") : [])];

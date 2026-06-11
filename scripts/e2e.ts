@@ -2,7 +2,7 @@
 // extension required. This is the automated counterpart to the manual 5-step smoke
 // test (memory: phase-3-status-and-e2e): it drives the *real* React UI in a headless
 // Chromium against a live API server and a real model, exercising the same flow a
-// person would: ask → File into wiki → Add source → History/Undo → hover preview.
+// person would: Add source → ask → File into wiki → hover preview → History/Undo.
 //
 // Unlike `pnpm check:api` (deterministic, key-free, boundary-only), this proves the
 // product works through the browser DOM and the model round-trip. It therefore needs
@@ -73,10 +73,11 @@ async function main(): Promise<void> {
   process.env.WIKI_WORKSPACE = ws;
   process.env.API_PORT = String(API_PORT);
 
-  // A small local source to ingest in step 3 — relevant to a seed entity so the agent
-  // has something concrete to integrate. A local .md path is one of the core's
-  // supported inputs (no network needed). WIKI_WORKSPACE is the topics *container*; the
-  // default topic's vault is seeded at `ws/topics/default` on first use.
+  // A small local source to ingest in step 1 — the vault starts as the empty skeleton,
+  // so this note is what the later steps query and link. A local .md path is one of the
+  // core's supported inputs (no network needed). WIKI_WORKSPACE is the topics
+  // *container*; the default topic's vault is provisioned at `ws/topics/default` on
+  // first use.
   const srcDir = await mkdtemp(join(tmpdir(), "llm-wiki-e2e-src-"));
   const notePath = join(srcDir, "note.md");
   await writeFile(
@@ -126,39 +127,11 @@ async function main(): Promise<void> {
       throw e;
     }
     const baselinePages = await page.locator(".side-item").count();
-    check("app loads with the seeded page catalog", baselinePages > 0);
+    check("app loads with the skeleton catalog (index page)", baselinePages > 0);
 
-    // 1) Ask — streamed, grounded answer with a Sources list.
-    // A synthesis question (spans the Bernoulli-numbers + Analytical-Engine seed pages)
-    // is grounded yet not already a standalone page, so the filing agent is more likely
-    // to deem it worth a new page — exercising the commit path, not just a no-op.
-    await page.fill(".askbar input", "How are the Bernoulli numbers connected to the Analytical Engine?");
-    await page.press(".askbar input", "Enter");
-    await page.waitForSelector(".sources-box", { timeout: MODEL_TIMEOUT });
-    const answer = (await page.locator(".a-block .a-text").first().innerText()).trim();
-    check("query streams a non-empty grounded answer", answer.length > 0);
-    check("answer shows a Sources list", await page.locator(".sources-head").isVisible());
-    check("answer offers the File-into-wiki action", await page.locator(".btn-file").isVisible());
-
-    // 2) File into wiki — the action completes and reports a coherent outcome.
-    // Filing is model-judged: it either commits a new page ("Filed into wiki") or, if
-    // the answer adds nothing the wiki doesn't already cover, legitimately no-ops
-    // ("Not filed …") — both are correct per the op's contract. Only a hard error
-    // ("Filing failed …") is a real failure.
-    await page.click(".btn-file");
-    await page.waitForSelector(".toast", { timeout: MODEL_TIMEOUT });
-    const fileToast = (await page.locator(".toast").innerText()).trim();
-    const filedNew = /filed into wiki/i.test(fileToast);
-    const legitNoop = /not filed/i.test(fileToast);
-    check("filing completes without error", filedNew || legitNoop);
-    process.stdout.write(`      filing: "${fileToast}"\n`);
-    if (filedNew) {
-      const afterFile = await waitForSideItems(page, (n) => n > baselinePages, MODEL_TIMEOUT);
-      check("filed answer appears as a new sidebar page", afterFile > baselinePages);
-    }
-    await page.waitForSelector(".toast", { state: "detached", timeout: 6_000 }).catch(() => {});
-
-    // 3) Add source — ingest a local file; modal reaches "done" with touched pages.
+    // 1) Add source — ingest a local file; modal reaches "done" with touched pages.
+    // The vault starts as the empty skeleton (no demo pages), so ingest comes first
+    // and gives every later step something to query, link, and undo.
     await page.click(".foot-btn.primary"); // sidebar "Add source"
     await page.waitForSelector(".modal .dropzone");
     await page.fill(".modal .chat-input input", notePath);
@@ -168,8 +141,48 @@ async function main(): Promise<void> {
     check("ingest integrates the source and reports touched pages", touched > 0);
     await page.click(".modal .btn.primary"); // Done
     await page.waitForSelector(".modal", { state: "detached" });
+    const afterIngest = await waitForSideItems(page, (n) => n > baselinePages, 15_000);
+    check("ingested pages appear in the sidebar", afterIngest > baselinePages);
 
-    // 4) History → Undo — revert every committed op (newest first) back to baseline.
+    // 2) Ask — streamed, grounded answer with a Sources list, grounded in the pages
+    // the ingest just created.
+    await page.fill(".askbar input", "Why is Ada Lovelace described as the first computer programmer?");
+    await page.press(".askbar input", "Enter");
+    await page.waitForSelector(".sources-box", { timeout: MODEL_TIMEOUT });
+    const answer = (await page.locator(".a-block .a-text").first().innerText()).trim();
+    check("query streams a non-empty grounded answer", answer.length > 0);
+    check("answer shows a Sources list", await page.locator(".sources-head").isVisible());
+    check("answer offers the File-into-wiki action", await page.locator(".btn-file").isVisible());
+
+    // 3) File into wiki — the action completes and reports a coherent outcome.
+    // Filing is model-judged: it either commits a new page ("Filed into wiki") or, if
+    // the answer adds nothing the wiki doesn't already cover, legitimately no-ops
+    // ("Not filed …") — both are correct per the op's contract. Only a hard error
+    // ("Filing failed …") is a real failure.
+    const beforeFile = await page.locator(".side-item").count();
+    await page.click(".btn-file");
+    await page.waitForSelector(".toast", { timeout: MODEL_TIMEOUT });
+    const fileToast = (await page.locator(".toast").innerText()).trim();
+    const filedNew = /filed into wiki/i.test(fileToast);
+    const legitNoop = /not filed/i.test(fileToast);
+    check("filing completes without error", filedNew || legitNoop);
+    process.stdout.write(`      filing: "${fileToast}"\n`);
+    if (filedNew) {
+      const afterFile = await waitForSideItems(page, (n) => n > beforeFile, MODEL_TIMEOUT);
+      check("filed answer appears as a new sidebar page", afterFile > beforeFile);
+    }
+    await page.waitForSelector(".toast", { state: "detached", timeout: 6_000 }).catch(() => {});
+
+    // 4) Hover a wikilink — preview card appears. Done BEFORE undo, while the
+    // ingested pages and their links still exist (the skeleton index has none).
+    const home = page.locator(".side-group .side-item").first();
+    await home.click();
+    await page.waitForSelector(".wlink, .idx-card", { timeout: 15_000 });
+    await page.locator(".wlink, .idx-card").first().hover();
+    await page.waitForSelector(".preview", { timeout: 5_000 });
+    check("hovering a wikilink shows a preview card", await page.locator(".preview .pv-title").isVisible());
+
+    // 5) History → Undo — revert every committed op (newest first) back to baseline.
     let undos = 0;
     for (let i = 0; i < 6; i++) {
       if ((await page.locator(".side-item").count()) <= baselinePages) break;
@@ -188,14 +201,6 @@ async function main(): Promise<void> {
     check("undo reverts the committed operations", undos >= 1);
     const afterUndo = await waitForSideItems(page, (n) => n === baselinePages, 15_000);
     check("undo restores the baseline page count", afterUndo === baselinePages);
-
-    // 5) Hover a wikilink — preview card appears.
-    const home = page.locator(".side-group .side-item").first();
-    await home.click();
-    await page.waitForSelector(".wlink, .idx-card", { timeout: 15_000 });
-    await page.locator(".wlink, .idx-card").first().hover();
-    await page.waitForSelector(".preview", { timeout: 5_000 });
-    check("hovering a wikilink shows a preview card", await page.locator(".preview .pv-title").isVisible());
 
     check("no console errors during the run", consoleErrors.length === 0);
     if (consoleErrors.length) consoleErrors.forEach((e) => process.stdout.write(`      console: ${e}\n`));

@@ -63,7 +63,11 @@ async function main(): Promise<void> {
     check('custom type line classifies to its id ("location")', pages.find((p) => p.path === "wiki/Granada.md")?.kind === "location");
     check('unknown type falls back to "page"', pages.find((p) => p.path === "wiki/Mystery.md")?.kind === "page");
     check('plans/ stays engine kind "plan"', pages.find((p) => p.path === "wiki/plans/Trip.md")?.kind === "plan");
-    check('seed entity page is NOT "entity" under the travel schema', pages.find((p) => p.path === "wiki/Ada Lovelace.md")?.kind === "page");
+    check('old-vocabulary type is NOT its kind under the travel schema ("entity" → "page")', (await (async () => {
+      await writeFile(join(dir, "wiki", "Old.md"), "# Old\n\n**Type:** Entity\n\nPre-switch page.\n", "utf8");
+      const relisted = await core.listPages("schema-check");
+      return relisted.pages.find((p) => p.path === "wiki/Old.md")?.kind;
+    })()) === "page");
 
     // --- createTopic: eager provisioning, established vaults untouched ---
     const created = await core.createTopic("schema-check-create", "travel");
