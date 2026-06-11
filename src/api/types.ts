@@ -134,6 +134,13 @@ export interface HistoryEntry {
   subject: string;
   date: string; // ISO
   touched: string[];
+  /**
+   * Phase 8 — net change to renderable trip maps across this commit's plan pages.
+   * Present only when a touched `wiki/plans/` page's map fences changed; `maps`/`pins`
+   * are deltas (may be negative, and net to zero when a pin was moved or retitled
+   * in place).
+   */
+  maps?: { maps: number; pins: number };
 }
 
 /** A selectable provider, with whether its API key is configured server-side. */

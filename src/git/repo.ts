@@ -27,6 +27,8 @@ export interface CommitMeta {
   subject: string;
   date: string;
   touched: string[];
+  /** First parent's oid — absent on the baseline commit. */
+  parent?: string;
 }
 
 /** Fixed identity for vault commits — the agent acts on the user's behalf. */
@@ -248,7 +250,19 @@ export async function history(repo: WikiRepo, page?: string): Promise<CommitMeta
       subject: subjectOf(entry.commit.message),
       date: new Date(entry.commit.author.timestamp * 1000).toISOString(),
       touched,
+      ...(parentOid ? { parent: parentOid } : {}),
     });
   }
   return out;
+}
+
+/** A file's text content at a commit, or null when it didn't exist there. */
+export async function readFileAt(repo: WikiRepo, oid: string, filepath: string): Promise<string | null> {
+  const { dir, gitdir } = repo;
+  try {
+    const { blob } = await git.readBlob({ fs, dir, gitdir, oid, filepath });
+    return new TextDecoder().decode(blob);
+  } catch {
+    return null;
+  }
 }

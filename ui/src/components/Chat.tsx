@@ -4,7 +4,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { Ic } from "./icons";
 import { Inline, WikiLink, Citation, Block } from "./Reader";
-import { mdToBlocks } from "../lib/markdown";
+import { mdToBlocks, parseInline } from "../lib/markdown";
 import { suggested as SUGGESTED } from "../data/models";
 import type { PageSummary } from "../api/client";
 import type { Ctx, Model, Provider, Turn } from "../types";
@@ -154,11 +154,14 @@ export function ChatPane({
                   </div>
                   {/* A finished plan re-parses into blocks so its day bands, tables, and
                       callouts render in-thread; while streaming, plain text (half a table
-                      is noise). Non-plan answers keep the inline rendering. */}
+                      is noise) — except map fences, which StreamingPlan lifts out so raw
+                      JSON never shows. Non-plan answers keep the inline rendering. */}
                   {turn.mode === "plan" && turn.done ? (
                     <div className="a-plan kind-plan">
                       {mdToBlocks(turn.answerText).map((b, i) => <Block key={i} b={b} ctx={tctx} />)}
                     </div>
+                  ) : turn.mode === "plan" ? (
+                    <StreamingPlan text={turn.answerText} ctx={tctx} />
                   ) : (
                     <span className="a-text">
                       <Inline content={turn.parts} ctx={tctx} />
@@ -355,6 +358,53 @@ export function ModelPicker({
           </div>
         </>
       )}
+    </>
+  );
+}
+
+// ---- Phase 8: a streaming plan turn with map fences lifted out of the text ----
+// Raw fence JSON never reaches the reader: an open (still-streaming) fence shows a
+// quiet "drawing the map" placeholder, and the moment the fence closes its maps
+// render for real — the map draws in mid-answer, so the user can follow along.
+const STREAM_FENCE = /```maps?[^\S\n]*\n[\s\S]*?(\n```|$)/g;
+
+function StreamingPlan({ text, ctx }: { text: string; ctx: Ctx }) {
+  const nodes: React.ReactNode[] = [];
+  let last = 0;
+  let m: RegExpExecArray | null;
+  STREAM_FENCE.lastIndex = 0;
+  while ((m = STREAM_FENCE.exec(text))) {
+    if (m.index > last) {
+      nodes.push(
+        <span key={last} className="a-text">
+          <Inline content={parseInline(text.slice(last, m.index))} ctx={ctx} />
+        </span>,
+      );
+    }
+    if (m[1] === "\n```") {
+      // Fence complete → render its maps now (malformed JSON parses to nothing,
+      // matching the finished-plan behavior).
+      nodes.push(
+        <div key={m.index} className="a-plan kind-plan">
+          {mdToBlocks(m[0]).map((b, i) => <Block key={i} b={b} ctx={ctx} />)}
+        </div>,
+      );
+    } else {
+      nodes.push(
+        <div key={m.index} className="map-drawing">
+          <Ic.pin size={14} /> Drawing the map…
+        </div>,
+      );
+    }
+    last = STREAM_FENCE.lastIndex;
+  }
+  return (
+    <>
+      {nodes}
+      <span className="a-text">
+        {last < text.length && <Inline content={parseInline(text.slice(last))} ctx={ctx} />}
+        <span className="cursor-blink" />
+      </span>
     </>
   );
 }

@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { basename, join, relative, sep } from "node:path";
 import type { AgentEvent } from "../agent/loop.js";
 import { runAgentQuery } from "../agent/queryAgent.js";
-import { ensureRepo, history as gitHistory, undoCommit, undoLast } from "../git/repo.js";
+import { ensureRepo, history as gitHistory, readFileAt, undoCommit, undoLast } from "../git/repo.js";
 import { ingest as ingestOp } from "../ops/ingest.js";
 import { fileAnswer as fileAnswerOp } from "../ops/fileAnswer.js";
 import { renameSource as renameSourceOp } from "../ops/renameSource.js";
@@ -363,10 +363,70 @@ export async function undo(topicId: string = DEFAULT_TOPIC, oid?: string): Promi
   return { undone };
 }
 
+/**
+ * Phase 8 — count the renderable maps/pins in a page's ```map fences. Mirrors the UI
+ * parser's validity rules (a map needs a region + ≥1 titled pin; malformed JSON renders
+ * nothing), so history reports what the user actually sees. `raw` is the concatenated
+ * fence payloads — comparing it across commits detects in-place edits (a moved pin)
+ * that the counts alone would miss.
+ */
+const MAP_FENCE_RE = /```maps?[^\S\n]*\n([\s\S]*?)\n```/g;
+function mapStats(md: string): { maps: number; pins: number; raw: string } {
+  let maps = 0;
+  let pins = 0;
+  const raws: string[] = [];
+  MAP_FENCE_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = MAP_FENCE_RE.exec(md))) {
+    raws.push(m[1]);
+    try {
+      const parsed = JSON.parse(m[1]) as unknown;
+      const arr = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray((parsed as { maps?: unknown })?.maps)
+          ? ((parsed as { maps: unknown[] }).maps)
+          : [parsed];
+      for (const entry of arr) {
+        const e = entry as { region?: unknown; pins?: unknown };
+        if (!e || typeof e.region !== "string" || !Array.isArray(e.pins)) continue;
+        const valid = e.pins.filter((p) => p && typeof (p as { title?: unknown }).title === "string");
+        if (valid.length === 0) continue;
+        maps += 1;
+        pins += valid.length;
+      }
+    } catch {
+      /* malformed fence renders nothing — counts as zero */
+    }
+  }
+  return { maps, pins, raw: raws.join("\n\0\n") };
+}
+
 /** Operation history — whole-vault, or scoped to a single page. Newest first. */
 export async function history(topicId: string, page?: string): Promise<HistoryEntry[]> {
   const repo = await ensureRepo(await ensureTopicVault(topicId));
-  return gitHistory(repo, page);
+  const commits = await gitHistory(repo, page);
+
+  // Phase 8: itemize map edits on plan pages, so "what the agent changed" includes
+  // the maps ("+2 maps · +7 pins"), not just which files were touched.
+  const out: HistoryEntry[] = [];
+  for (const c of commits) {
+    const entry: HistoryEntry = { oid: c.oid, subject: c.subject, date: c.date, touched: c.touched };
+    let before = { maps: 0, pins: 0, raw: "" };
+    let after = { maps: 0, pins: 0, raw: "" };
+    for (const path of c.touched) {
+      if (!path.startsWith("wiki/plans/") || !path.endsWith(".md")) continue;
+      const now = (await readFileAt(repo, c.oid, path)) ?? "";
+      const was = c.parent ? ((await readFileAt(repo, c.parent, path)) ?? "") : "";
+      if (!now.includes("```map") && !was.includes("```map")) continue;
+      const a = mapStats(now);
+      const b = mapStats(was);
+      after = { maps: after.maps + a.maps, pins: after.pins + a.pins, raw: after.raw + a.raw };
+      before = { maps: before.maps + b.maps, pins: before.pins + b.pins, raw: before.raw + b.raw };
+    }
+    if (after.raw !== before.raw) entry.maps = { maps: after.maps - before.maps, pins: after.pins - before.pins };
+    out.push(entry);
+  }
+  return out;
 }
 
 /**

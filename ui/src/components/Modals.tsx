@@ -368,6 +368,7 @@ export function HistoryModal({
                 <div className="hist-op">{h.op}</div>
                 <div className="hist-when">{h.when}</div>
                 <div className="hist-files">{h.files}</div>
+                {h.maps && <div className="hist-maps"><Ic.pin size={11} /> {h.maps}</div>}
               </div>
               {/* Any operation can be undone: the newest is dropped in place, older ones
                   get an inverse commit that leaves files later operations changed alone.

@@ -73,6 +73,8 @@ export interface HistoryEntry {
   subject: string;
   date: string;
   touched: string[];
+  /** Net trip-map change on this commit's plan pages (Phase 8) — absent when maps didn't change. */
+  maps?: { maps: number; pins: number };
 }
 export interface ProviderInfo {
   id: string;

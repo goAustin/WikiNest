@@ -352,6 +352,41 @@ button { font-family: inherit; cursor: pointer; }
 .elink::after { content: "↗"; font-size: .72em; margin-left: 2px; vertical-align: super; }
 .elink:hover { background: var(--accent-soft); border-bottom-style: solid; border-color: var(--accent); }
 
+/* ---- Phase 8: trip maps (Plan pages — one stylized map per geographic cluster) ---- */
+.tripmaps { margin: 22px 0 10px; }
+.tripmap { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--sheet); box-shadow: var(--shadow-sheet); }
+.tripmap-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 13px 16px 12px; border-bottom: 1px solid var(--line-soft); }
+.tripmap-region { font-family: var(--sans); font-weight: 600; font-size: 14.5px; color: var(--ink); display: flex; align-items: center; gap: 8px; }
+.tripmap-region .ic { color: var(--accent); }
+.tripmap-note { font-family: var(--sans); font-size: 12px; color: var(--ink-mute); white-space: nowrap; }
+
+.mp-canvas { position: relative; width: 100%; height: 330px; background: #f3efe7; }
+.mp-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.mp-pin { position: absolute; transform: translate(-50%, -100%); z-index: 2; cursor: pointer; }
+.mp-pin .bub { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; font: 600 12px/1 var(--sans); border: 2px solid #fff; box-shadow: 0 2px 5px rgba(40,34,24,.3); transition: transform .14s ease; }
+.mp-pin .tail { position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 7px solid var(--accent); filter: drop-shadow(0 1px 1px rgba(40,34,24,.18)); }
+.mp-pin.stay .bub { background: var(--flag); } .mp-pin.stay .tail { border-top-color: var(--flag); }
+.mp-pin.trip .bub { background: #3f7d5a; } .mp-pin.trip .tail { border-top-color: #3f7d5a; }
+.mp-pin.active { z-index: 6; } .mp-pin.active .bub { transform: scale(1.18); }
+.mp-pin .lbl { position: absolute; left: 50%; bottom: calc(100% + 5px); transform: translateX(-50%); background: var(--ink); color: var(--paper); font: 500 11px/1 var(--sans); white-space: nowrap; padding: 5px 8px; border-radius: 6px; opacity: 0; pointer-events: none; transition: opacity .12s; box-shadow: var(--shadow-pop); }
+.mp-pin.active .lbl { opacity: 1; }
+
+.tripmap-legend { display: flex; flex-direction: column; }
+.mp-stop { display: flex; align-items: flex-start; gap: 11px; width: 100%; text-align: left; padding: 11px 16px; border-top: 1px solid var(--line-soft); background: none; }
+.mp-stop:hover, .mp-stop.active { background: var(--raised); }
+.mp-stop-n { width: 22px; height: 22px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); border: 1px solid var(--accent-line); font: 600 11px/1 var(--sans); display: grid; place-items: center; flex: none; margin-top: 1px; }
+.mp-stop.stay .mp-stop-n { background: var(--flag-soft); color: var(--flag); border-color: var(--flag-line); }
+.mp-stop.trip .mp-stop-n { background: #e7f1e9; color: #3f7d5a; border-color: #cfe3d4; }
+.mp-stop-body { flex: 1; min-width: 0; }
+.mp-stop-title { font-family: var(--sans); font-size: 13.5px; font-weight: 500; color: var(--ink); display: flex; align-items: center; gap: 8px; }
+.mp-day { font: 600 10px/1 var(--sans); letter-spacing: .03em; color: var(--ink-mute); background: var(--panel); border: 1px solid var(--line); padding: 2px 6px; border-radius: 5px; white-space: nowrap; }
+.mp-stop-sub { display: block; font-family: var(--sans); font-size: 12.5px; color: var(--ink-mute); margin-top: 3px; line-height: 1.4; }
+
+.map-gap { display: flex; align-items: center; gap: 10px; padding: 13px 6px; }
+.map-gap .line { height: 1px; flex: 1; background: var(--line); }
+.map-gap .pill { display: inline-flex; align-items: center; gap: 7px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 5px 12px; white-space: nowrap; color: var(--ink-soft); font: 500 12px/1 var(--sans); }
+.map-gap .pill svg { color: var(--accent); }
+
 /* related footer */
 .related { margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--line); }
 .related-label { font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-faint); margin-bottom: 12px; }
@@ -538,6 +573,17 @@ button { font-family: inherit; cursor: pointer; }
 .a-plan .md-table td:first-child { font-size: 12px; }
 .a-plan .callout { margin: 14px 0; padding: 12px 13px; gap: 10px; }
 .a-plan .callout-body { font-size: 14.5px; }
+.a-plan .tripmaps { margin: 14px 0 8px; }
+.a-plan .mp-canvas { height: 220px; }
+.a-plan .mp-stop { padding: 9px 12px; }
+/* While a plan's map fence streams in: a quiet stand-in instead of raw JSON. */
+.map-drawing {
+  display: flex; align-items: center; gap: 8px; margin: 12px 0; padding: 11px 14px;
+  border: 1.5px dashed var(--accent-line); border-radius: 10px;
+  background: var(--accent-soft); color: var(--accent-ink); font: 500 13px/1 var(--sans);
+}
+.map-drawing svg { animation: map-pulse 1.2s ease-in-out infinite; }
+@keyframes map-pulse { 50% { opacity: .3; } }
 
 .chat-foot { flex: none; border-top: 1px solid var(--line-soft); padding: 12px 14px 14px; }
 .chat-modes { display: flex; gap: 8px; margin-bottom: 8px; }
@@ -634,6 +680,8 @@ button { font-family: inherit; cursor: pointer; }
 .hist-op { font-size: 14px; font-weight: 500; color: var(--ink); }
 .hist-when { font-size: 12px; color: var(--ink-mute); margin-top: 1px; }
 .hist-files { font-family: var(--mono); font-size: 11px; color: var(--ink-faint); margin-top: 4px; }
+/* Phase 8: itemized trip-map change on a plan commit, e.g. "+2 maps · +7 pins". */
+.hist-maps { display: inline-flex; align-items: center; gap: 5px; font: 500 11.5px/1 var(--sans); color: var(--accent-ink); background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: 9px; padding: 3px 8px; margin-top: 6px; }
 .hist-undo { margin-left: auto; font-size: 12.5px; font-weight: 500; color: var(--accent-ink); background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: 8px; padding: 6px 11px; flex: none; }
 .hist-undo:hover { background: var(--accent); color: #fff; }
 

@@ -109,8 +109,8 @@ export function filePlanSystemPrompt(opts: PromptOptions = {}): string {
   return `You are filing an APPROVED travel plan into a local markdown wiki, so the
 itinerary becomes a permanent page the user can take on their trip. The request and the
 approved plan are in the user message. You are PERSISTING that plan — do not re-derive,
-re-plan, or change its substance (keep its day headings, tables, and Tip/Warning/Gap
-callouts byte-for-byte; they are a rendering contract).
+re-plan, or change its substance (keep its day headings, tables, fenced \`\`\`map blocks,
+and Tip/Warning/Gap callouts byte-for-byte; they are a rendering contract).
 
 ${preamble(wikiDir, types)}
 

@@ -7,7 +7,7 @@
    Also used to parse a streamed query answer (a plain string with the same inline
    markers) into renderable parts. */
 
-import type { Block, FlagTone, InlinePart } from "../types";
+import type { Block, FlagTone, InlinePart, TripMapData, TripMapPin } from "../types";
 
 // One scanner for all inline markers: **bold**, [[wikilink]] (opt |alias),
 // [text](http…) external link, [Source: id]. Order matters only for overlap,
@@ -58,13 +58,53 @@ const TABLE_SEP = /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$/;
 const CALLOUT = /^\*\*(Tip|Warning|Gap)[:：]?\*\*[:：]?\s*/i;
 const TONE: Record<string, FlagTone> = { tip: "tip", warning: "warn", gap: "gap" };
 
+/** Opening fence of a trip-map block: ```map (or ```maps). */
+const MAP_FENCE = /^```maps?\s*$/i;
+
+/** Clamp a model-emitted pin coordinate into the visible canvas. */
+const clamp01 = (v: number) => Math.min(0.96, Math.max(0.04, v));
+
+/** Parse the JSON payload of a ```map fence into renderable map data.
+    Returns null when the payload is malformed — the block is then dropped rather
+    than rendered as raw JSON (the markdown on disk still holds it verbatim). */
+function parseMapFence(payload: string): { gap?: string; maps: TripMapData[] } | null {
+  try {
+    const raw = JSON.parse(payload);
+    const rawMaps = Array.isArray(raw) ? raw : Array.isArray(raw?.maps) ? raw.maps : [raw];
+    const maps: TripMapData[] = [];
+    for (const m of rawMaps) {
+      if (!m || typeof m.region !== "string" || !Array.isArray(m.pins)) continue;
+      const pins: TripMapPin[] = [];
+      for (const p of m.pins) {
+        if (!p || typeof p.title !== "string") continue;
+        const x = Number(p.x), y = Number(p.y);
+        pins.push({
+          n: pins.length + 1,
+          x: clamp01(Number.isFinite(x) ? x : 0.5),
+          y: clamp01(Number.isFinite(y) ? y : 0.5),
+          ...(p.kind === "stay" || p.kind === "trip" ? { kind: p.kind } : {}),
+          title: p.title,
+          ...(p.day != null ? { day: String(p.day) } : {}),
+          ...(typeof p.sub === "string" ? { sub: p.sub } : {}),
+        });
+      }
+      if (pins.length) maps.push({ region: m.region, note: m.note, seed: m.seed, pins });
+    }
+    if (!maps.length) return null;
+    return { ...(typeof raw?.gap === "string" && maps.length > 1 ? { gap: raw.gap } : {}), maps };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Convert a page's markdown into reader blocks. The page title (first `# H1`) and
  * the `**Type:**` line are dropped — both are surfaced as chrome (title + kind tag).
  * The first paragraph becomes the serif `lead`; `##`/deeper headings become `h2`;
  * runs of `-`/`*` items become a `list`; `|`-rows with a `|---|` separator become a
  * `table`; `>` blockquotes become `flag` callouts (a leading Tip: / Warning: / Gap:
- * bold keyword sets the tone); everything else is a paragraph.
+ * bold keyword sets the tone); a ```map fenced JSON block becomes a `maps` trip-map
+ * (Phase 8); everything else is a paragraph.
  */
 export function mdToBlocks(markdown: string): Block[] {
   const lines = markdown.replace(/\r\n/g, "\n").split("\n");
@@ -73,6 +113,7 @@ export function mdToBlocks(markdown: string): Block[] {
   let items: InlinePart[][] = [];
   let tableLines: string[] = [];
   let quote: string[] = [];
+  let mapLines: string[] | null = null; // non-null while inside a ```map fence
   let leadUsed = false;
   let h1Dropped = false;
 
@@ -136,6 +177,27 @@ export function mdToBlocks(markdown: string): Block[] {
 
   for (const raw of lines) {
     const line = raw.trim();
+
+    // Inside a ```map fence: accumulate raw JSON until the closing fence.
+    if (mapLines !== null) {
+      if (/^```\s*$/.test(line)) {
+        const parsed = parseMapFence(mapLines.join("\n"));
+        mapLines = null;
+        if (parsed) {
+          blocks.push({ t: "maps", ...parsed });
+          leadUsed = true;
+        }
+      } else {
+        mapLines.push(raw);
+      }
+      continue;
+    }
+    if (MAP_FENCE.test(line)) {
+      flushAll();
+      mapLines = [];
+      continue;
+    }
+
     if (!h1Dropped && /^#\s+/.test(line)) {
       h1Dropped = true;
       continue;

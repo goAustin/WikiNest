@@ -5,7 +5,7 @@ import React, { useState, useRef, useEffect } from "react";
 import { Ic, type Icon } from "./icons";
 import { TopicSwitcher, TOPIC_COLORS, type KnowledgeElementDraft, type Topic } from "./TopicSwitcher";
 import type { Collection, PageSummary, TopicType } from "../api/client";
-import type { Block as BlockT, Ctx, InlineContent, PreviewEntry } from "../types";
+import type { Block as BlockT, Ctx, InlineContent, PreviewEntry, TripMapData } from "../types";
 
 // ---- inline renderer: turns string | array-of-parts into spans ----
 export function Inline({ content, ctx }: { content: InlineContent; ctx: Ctx }) {
@@ -707,6 +707,74 @@ function TrayChip({
   );
 }
 
+// ---- Phase 8: stylized, on-brand trip map (no live tiles). The plan's ```map fence
+// gives regions + schematic pin positions; streets and parks are procedural, seeded
+// per region so a map's texture is stable across renders. ----
+function mapSeed(data: TripMapData): number {
+  if (typeof data.seed === "number") return data.seed;
+  let h = 0;
+  for (let i = 0; i < data.region.length; i++) h = (h * 31 + data.region.charCodeAt(i)) | 0;
+  return h >>> 0;
+}
+
+function buildCanvas(seed: number) {
+  let t = seed >>> 0;
+  const rnd = () => { t += 0x6d2b79f5; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; };
+  const j = (n: number) => (rnd() * 2 - 1) * n;
+  const arter: string[] = [];
+  for (let i = 0; i < 4; i++) { const y = 70 + i * 150 + j(24); const y2 = y + j(70); arter.push(`M -20,${y | 0} C 300,${(y + j(80)) | 0} 700,${(y2 + j(80)) | 0} 1020,${y2 | 0}`); }
+  for (let i = 0; i < 3; i++) { const x = 200 + i * 300 + j(40); const x2 = x + j(90); arter.push(`M ${x | 0},-20 C ${(x + j(70)) | 0},220 ${(x2 + j(70)) | 0},420 ${x2 | 0},620`); }
+  const minor: string[] = [];
+  for (let i = 0; i < 15; i++) { const x = 50 + i * 64 + j(12); minor.push(`M ${x | 0},${(10 + rnd() * 70) | 0} L ${(x + j(18)) | 0},${(560 - rnd() * 70) | 0}`); }
+  for (let k = 0; k < 9; k++) { const y = 45 + k * 62 + j(12); minor.push(`M ${(15 + rnd() * 50) | 0},${y | 0} L ${(985 - rnd() * 50) | 0},${(y + j(12)) | 0}`); }
+  const parks: number[][] = [];
+  for (let i = 0; i < 3; i++) parks.push([(80 + rnd() * 840) | 0, (70 + rnd() * 440) | 0, (50 + rnd() * 70) | 0, (36 + rnd() * 50) | 0]);
+  return { arter, minor, parks };
+}
+
+function TripMap({ data }: { data: TripMapData }) {
+  const [active, setActive] = useState<number | null>(null);
+  const canvas = useRef(buildCanvas(mapSeed(data))).current;
+  return (
+    <div className="tripmap">
+      <div className="tripmap-head">
+        <span className="tripmap-region"><Ic.pin className="ic" size={15} /> {data.region}</span>
+        {data.note && <span className="tripmap-note">{data.note}</span>}
+      </div>
+      <div className="mp-canvas">
+        <svg className="mp-svg" viewBox="0 0 1000 580" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <rect x="-20" y="-20" width="1040" height="620" fill="#f3efe7" />
+          {canvas.parks.map((p, i) => <ellipse key={i} cx={p[0]} cy={p[1]} rx={p[2]} ry={p[3]} fill="#e2ead5" />)}
+          <g stroke="#e7e3d8" strokeWidth="2" fill="none" strokeLinecap="round">{canvas.minor.map((d, i) => <path key={i} d={d} />)}</g>
+          <g stroke="#ccd6dd" strokeWidth="5.5" fill="none" strokeLinecap="round">{canvas.arter.map((d, i) => <path key={i} d={d} />)}</g>
+          <g stroke="#fbfaf6" strokeWidth="1.4" fill="none" strokeLinecap="round" opacity="0.5">{canvas.arter.map((d, i) => <path key={i} d={d} />)}</g>
+        </svg>
+        {data.pins.map((p, i) => (
+          <div key={i} className={"mp-pin " + (p.kind || "") + (active === i ? " active" : "")}
+            style={{ left: p.x * 100 + "%", top: p.y * 100 + "%" }}
+            onMouseEnter={() => setActive(i)} onMouseLeave={() => setActive((a) => (a === i ? null : a))}>
+            <span className="lbl">{p.title}</span>
+            <span className="bub">{p.n}</span>
+            <span className="tail" />
+          </div>
+        ))}
+      </div>
+      <div className="tripmap-legend">
+        {data.pins.map((p, i) => (
+          <div key={i} className={"mp-stop " + (p.kind || "") + (active === i ? " active" : "")}
+            onMouseEnter={() => setActive(i)} onMouseLeave={() => setActive((a) => (a === i ? null : a))}>
+            <span className="mp-stop-n">{p.n}</span>
+            <span className="mp-stop-body">
+              <span className="mp-stop-title">{p.title}{p.day && <span className="mp-day">Day {p.day}</span>}</span>
+              {p.sub && <span className="mp-stop-sub">{p.sub}</span>}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 // ---- block renderer ----
 export function Block({ b, ctx }: { b: BlockT; ctx: Ctx }) {
   switch (b.t) {
@@ -745,6 +813,23 @@ export function Block({ b, ctx }: { b: BlockT; ctx: Ctx }) {
             ))}
           </tbody>
         </table>
+      );
+    case "maps":
+      return (
+        <div className="tripmaps">
+          {b.maps.map((m, i) => (
+            <React.Fragment key={i}>
+              {i > 0 && b.gap && (
+                <div className="map-gap">
+                  <span className="line" />
+                  <span className="pill"><Ic.route size={13} /> {b.gap}</span>
+                  <span className="line" />
+                </div>
+              )}
+              <TripMap data={m} />
+            </React.Fragment>
+          ))}
+        </div>
       );
     case "related":
       return (

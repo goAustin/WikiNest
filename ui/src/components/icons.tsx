@@ -52,5 +52,7 @@ export const Ic: Record<string, Icon> = {
   pencil: (p) => <S {...p}><path d="M4 20h4l10-10-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></S>,
   layers: (p) => <S {...p}><path d="M12 4l8 4-8 4-8-4z" /><path d="M4 12l8 4 8-4" /><path d="M4 16l8 4 8-4" /></S>,
   bookmark: (p) => <S {...p}><path d="M7 4h10a1 1 0 011 1v15l-6-4-6 4V5a1 1 0 011-1z" /></S>,
+  pin: (p) => <S {...p}><path d="M12 21s6-5.3 6-10a6 6 0 10-12 0c0 4.7 6 10 6 10z" /><circle cx="12" cy="11" r="2.2" /></S>,
+  route: (p) => <S {...p}><circle cx="6" cy="6" r="2.3" /><circle cx="18" cy="18" r="2.3" /><path d="M8 6h6a3 3 0 010 6H9a3 3 0 000 6h7" /></S>,
   grip: (p) => <S vb={16} {...p}><circle cx="6" cy="4" r="1.1" fill="currentColor" stroke="none" /><circle cx="10" cy="4" r="1.1" fill="currentColor" stroke="none" /><circle cx="6" cy="8" r="1.1" fill="currentColor" stroke="none" /><circle cx="10" cy="8" r="1.1" fill="currentColor" stroke="none" /><circle cx="6" cy="12" r="1.1" fill="currentColor" stroke="none" /><circle cx="10" cy="12" r="1.1" fill="currentColor" stroke="none" /></S>,
 };

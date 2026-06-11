@@ -14,6 +14,26 @@ export type InlineContent = string | InlinePart[];
 /** Callout tone (Phase 6): tip = warm highlight, warn = time-sensitive, gap = missing knowledge. */
 export type FlagTone = "tip" | "warn" | "gap";
 
+/** One stop on a trip map (Phase 8). x/y are fractions of the canvas (0–1), schematic
+    not geodetic; kind tints the pin: stay = base/hotel, trip = day-trip stop. */
+export interface TripMapPin {
+  n: number;
+  x: number;
+  y: number;
+  kind?: "stay" | "trip";
+  title: string;
+  day?: string;
+  sub?: string;
+}
+
+/** One map (= one geographic cluster of stops) in a plan's `maps` block. */
+export interface TripMapData {
+  region: string;
+  note?: string;
+  seed?: number;
+  pins: TripMapPin[];
+}
+
 export type Block =
   | { t: "lead"; c: InlineContent }
   | { t: "h2"; c: string }
@@ -21,6 +41,7 @@ export type Block =
   | { t: "list"; c: InlineContent[] }
   | { t: "flag"; title: string; tone?: FlagTone; c: InlinePart[] }
   | { t: "table"; head: InlinePart[][]; rows: InlinePart[][][] }
+  | { t: "maps"; gap?: string; maps: TripMapData[] }
   | { t: "related"; c: { link: string; text: string }[] }
   | { t: "cards"; c: { to: string; title: string; note: string }[] };
 
@@ -96,6 +117,8 @@ export interface HistEntry {
   op: string;
   when: string;
   files: string;
+  /** Trip-map change summary, e.g. "+2 maps · +7 pins" (Phase 8) — absent when maps didn't change. */
+  maps?: string;
 }
 
 /** One query exchange in the chat thread, populated live as its answer streams. */

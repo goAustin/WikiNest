@@ -338,7 +338,9 @@ export function App() {
           mode: opts?.mode,
           onDelta: (t) => {
             acc += t;
-            upd({ parts: parseInline(acc) });
+            // answerText streams too, so plan turns can fence-split the raw markdown
+            // (the in-thread "drawing the map…" placeholder needs the unparsed text).
+            upd({ parts: parseInline(acc), answerText: acc });
           },
         });
         upd({ parts: parseInline(result.answer), answerText: result.answer, sources: result.sources, grounded: result.grounded, done: true });
@@ -407,6 +409,14 @@ export function App() {
   );
 
   // ---- history + undo ----
+  // Trip-map delta → display string: "+2 maps · +7 pins"; zero deltas mean the maps
+  // were edited in place (a pin moved/retitled), shown as "maps updated".
+  const fmtMapDelta = (d: { maps: number; pins: number }): string => {
+    if (!d.maps && !d.pins) return "maps updated";
+    const part = (n: number, word: string) => `${n > 0 ? "+" : ""}${n} ${word}${Math.abs(n) === 1 ? "" : "s"}`;
+    return [d.maps ? part(d.maps, "map") : "", d.pins ? part(d.pins, "pin") : ""].filter(Boolean).join(" · ");
+  };
+
   // `page` scopes the log to commits touching that path (GET /history?page=).
   const loadHistory = useCallback(async (page?: string) => {
     setHistLoading(true);
@@ -417,6 +427,7 @@ export function App() {
         op: c.subject,
         when: relTime(c.date),
         files: c.touched.length ? c.touched.join(" · ") : "—",
+        ...(c.maps ? { maps: fmtMapDelta(c.maps) } : {}),
       })));
     } finally {
       setHistLoading(false);
