@@ -10,13 +10,13 @@ layer moves: same map fence, same Coords lines, same history deltas.
 
 - **MapLibre GL JS** (`maplibre-gl`, the UI's first heavyweight dep, ~250 KB gz) —
   renderer only; it ships no data.
-- **OpenFreeMap** (`tiles.openfreemap.org/styles/positron`) — free, keyless,
+- **OpenFreeMap** (`tiles.openfreemap.org/styles/liberty`) — free, keyless,
   unlimited OSM vector tiles. The style URL is the one knob in `RealMap.tsx`;
   swapping to a self-hosted or Protomaps-PMTiles style (the fully-offline upgrade)
   is a config change, not surgery.
-- The positron basemap is nudged toward the warm-paper aesthetic with a CSS
-  filter on the map canvas (`sepia(.16) saturate(.92)`) instead of a forked style
-  JSON — one line, good enough, easily replaced by a real custom style later.
+- The `liberty` style is used (over the muted `positron`) so parks, water, and the
+  road hierarchy read at a glance — legibility wins over the warm-paper aesthetic
+  here. The canvas carries no CSS filter; a sepia wash would flatten that contrast.
 - OSM attribution stays visible (MapLibre's control, styled to match the sheet).
 
 ## The degradation ladder (extended, not replaced)

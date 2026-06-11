@@ -374,7 +374,8 @@ button { font-family: inherit; cursor: pointer; }
 /* Phase 12: real tiles (MapLibre + OpenFreeMap) — the ladder's top rung, rendered
    when every pin in the cluster has stored coords. Markers reuse the pin visuals. */
 .rm-map { position: absolute; inset: 0; }
-.rm-map canvas { filter: sepia(.16) saturate(.92); } /* nudge OSM positron toward warm paper */
+/* No filter on the canvas: the liberty style already distinguishes parks, water,
+   and the road hierarchy by colour — a sepia wash would flatten that legibility. */
 .rm-pin { cursor: pointer; z-index: 2; }
 .rm-pin.active { z-index: 6; }
 .rm-map .maplibregl-ctrl-attrib { font: 500 9.5px/1.5 var(--sans); background: rgba(251,250,246,.8); }

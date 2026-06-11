@@ -11,7 +11,7 @@ import type { TripMapPin } from "../types";
 
 // The one tile knob: an OpenFreeMap style URL today; a self-hosted or PMTiles
 // style later is a config change here, not surgery (the data layer never moves).
-const MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
+const MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
 
 export function RealMap({
   pins,
