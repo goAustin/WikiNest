@@ -4,6 +4,8 @@
 // terminal → roll the working tree back to HEAD, committing nothing. The wiki only
 // ever moves between consistent, committed states. See docs §2.4 / §2.2.
 
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { runAgent, type AgentEvent, type TerminalReason } from "../agent/loop.js";
 import type { LoopMessage } from "../agent/messages.js";
 import { ToolRegistry } from "../agent/tools/registry.js";
@@ -13,6 +15,7 @@ import { commitOperation, restorePaths, type WikiRepo } from "../git/repo.js";
 import { getProvider } from "../model/index.js";
 import { assertModelCan, assertModelConfigured } from "../model/validate.js";
 import { rebuildIndex } from "../search/reindex.js";
+import { sanitizeCoordsLines } from "./coords.js";
 
 // Generous caps: ARCHITECTURE anticipates 10–15-file ingests, ~25–30 tool calls with
 // read-before-write — well over the loop's default 20 turns, which would otherwise
@@ -104,6 +107,23 @@ export async function runOperation(args: RunOperationArgs): Promise<OperationRes
     // vendor's message, instead of an opaque `terminal: "error"` result.
     if (terminal === "error" && step.value.error) throw step.value.error;
     return { committed: false, touched: [], terminal };
+  }
+
+  // Phase 9: before anything is committed, deterministically validate every
+  // `**Coords:**` line the agent wrote on wiki pages — malformed/out-of-range/
+  // duplicate coordinates are stripped, valid ones normalized. The guard lives here,
+  // at the single commit chokepoint, so NO operation can persist an invalid
+  // coordinate regardless of which prompt produced it.
+  for (const rel of written) {
+    if (!rel.startsWith("wiki/") || !rel.endsWith(".md")) continue;
+    const abs = join(ctx.root, rel);
+    try {
+      const md = await readFile(abs, "utf8");
+      const { text } = sanitizeCoordsLines(md);
+      if (text !== md) await writeFile(abs, text, "utf8");
+    } catch {
+      /* a written-then-deleted page; nothing to sanitize */
+    }
   }
 
   // Natural completion → one commit. An empty diff (model made no real change, e.g. a

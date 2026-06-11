@@ -122,7 +122,7 @@ OUTPUT FORMAT (markdown; the app renders it specially — keep to these conventi
     "gap": "≈ 300 km north · 3 h by train",
     "maps": [
       { "region": "Lisbon & Sintra", "note": "Days 1–5 · within ~30 km", "pins": [
-        { "x": 0.60, "y": 0.54, "kind": "stay", "title": "Hotel das Flores", "day": "1–4", "sub": "Bairro Alto · your base" },
+        { "lat": 38.711, "lng": -9.144, "kind": "stay", "title": "Hotel das Flores", "day": "1–4", "sub": "Bairro Alto · your base" },
         { "x": 0.15, "y": 0.40, "kind": "trip", "title": "Sintra · Pena Palace", "day": "5", "sub": "40-min train from Rossio" }
       ] },
       { "region": "Porto & Gaia", "note": "Days 6–8", "pins": [ … ] }
@@ -135,13 +135,21 @@ OUTPUT FORMAT (markdown; the app renders it specially — keep to these conventi
     jump between them. Direction and rough distance in the gap line may come from your
     geographic judgment; name a transit mode/time only if a wiki page backs it. One
     cluster → one map, no \`"gap"\`.
-  - Pins draw in array order and are numbered automatically. Per pin: \`"x"\`/\`"y"\`
-    are fractions 0.05–0.95 placing the stop schematically (north = smaller y, west =
-    smaller x — relative geography from your judgment, not coordinates); \`"kind"\` is
-    \`"stay"\` for the base/hotel, \`"trip"\` for a day-trip stop, omitted for ordinary
-    stops; \`"title"\` short; \`"day"\` the day label (\`"1–4"\`); \`"sub"\` a one-line
-    note. 3–6 pins per map — only places the plan actually visits; the day tables stay
-    the source of detail.
+  - Pins draw in array order and are numbered automatically. Position, in order of
+    preference:
+    1. STORED COORDINATES — wiki place pages may carry a \`**Coords:** <lat>, <lng>\`
+       line (\`task_grep\` for \`Coords:\` across the stops' pages). When a stop's page
+       has one, COPY the numbers into the pin as \`"lat"\`/\`"lng"\` — the app projects
+       real coordinates exactly, so these pins need no \`"x"\`/\`"y"\`. Never invent
+       lat/lng from memory; only copy from a Coords line.
+    2. Otherwise \`"x"\`/\`"y"\`: fractions 0.05–0.95 placing the stop schematically
+       (north = smaller y, west = smaller x — relative geography from your judgment).
+    Per pin also: \`"kind"\` is \`"stay"\` for the base/hotel, \`"trip"\` for a day-trip
+    stop, omitted for ordinary stops; \`"title"\` short; \`"day"\` the day label
+    (\`"1–4"\`); \`"sub"\` a one-line note. 3–6 pins per map — only places the plan
+    actually visits; the day tables stay the source of detail.
+  - When both clusters' stops have stored coordinates, you may compute the \`"gap"\`
+    distance from them instead of estimating.
   - The JSON must be valid: double quotes, no comments, no trailing commas.
 - One \`## Day N — <theme>\` section per day (e.g. \`## Day 1 — Arrive, Higashiyama
   on foot\`). Use \`## Day 2–3 — …\` for a multi-day block when that reads better.

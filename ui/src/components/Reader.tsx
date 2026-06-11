@@ -5,6 +5,7 @@ import React, { useState, useRef, useEffect } from "react";
 import { Ic, type Icon } from "./icons";
 import { TopicSwitcher, TOPIC_COLORS, type KnowledgeElementDraft, type Topic } from "./TopicSwitcher";
 import type { Collection, PageSummary, TopicType } from "../api/client";
+import { coordsOf, projectPins } from "../lib/geo";
 import type { Block as BlockT, Ctx, InlineContent, PreviewEntry, TripMapData } from "../types";
 
 // ---- inline renderer: turns string | array-of-parts into spans ----
@@ -735,6 +736,9 @@ function buildCanvas(seed: number) {
 function TripMap({ data }: { data: TripMapData }) {
   const [active, setActive] = useState<number | null>(null);
   const canvas = useRef(buildCanvas(mapSeed(data))).current;
+  // Phase 9: pins carrying real lat/lng are projected (exact relative geography);
+  // the rest keep their schematic x/y.
+  const pos = projectPins(data.pins);
   return (
     <div className="tripmap">
       <div className="tripmap-head">
@@ -751,7 +755,7 @@ function TripMap({ data }: { data: TripMapData }) {
         </svg>
         {data.pins.map((p, i) => (
           <div key={i} className={"mp-pin " + (p.kind || "") + (active === i ? " active" : "")}
-            style={{ left: p.x * 100 + "%", top: p.y * 100 + "%" }}
+            style={{ left: pos[i].x * 100 + "%", top: pos[i].y * 100 + "%" }}
             onMouseEnter={() => setActive(i)} onMouseLeave={() => setActive((a) => (a === i ? null : a))}>
             <span className="lbl">{p.title}</span>
             <span className="bub">{p.n}</span>
@@ -990,7 +994,7 @@ export function Reader({
   onSetMember,
   onRenameSource,
 }: {
-  page: { title: string; kind: string; path: string } | null;
+  page: { title: string; kind: string; path: string; markdown?: string } | null;
   blocks: BlockT[];
   ctx: Ctx;
   scrollRef: React.RefObject<HTMLDivElement>;
@@ -1040,6 +1044,9 @@ export function Reader({
 
   const isSource = page.kind === "source";
   const kindClass = page.kind === "entity" ? "entity" : page.kind === "plan" ? "plan" : isSource ? "source" : "";
+  // Phase 9: a place page's stored coordinate, surfaced so the user can see (and
+  // judge) exactly what the maps will be drawn from.
+  const coords = !isSource && page.markdown ? coordsOf(page.markdown) : null;
 
   return (
     <div className="reader-scroll" ref={scrollRef}>
@@ -1047,6 +1054,11 @@ export function Reader({
       <article className={"reader" + (page.kind === "plan" ? " kind-plan" : "")} key={page.path}>
         <div className="sheet-meta">
           <span className={"kind-tag " + kindClass}>{kindLabel(page.kind)}</span>
+          {coords && (
+            <span className="coords-chip" title="Stored coordinates — written at ingest, used to place this page on trip maps">
+              <Ic.pin size={11} /> {coords.lat}, {coords.lng}
+            </span>
+          )}
           {isSource && (
             <>
               <span className="meta-sep">·</span>

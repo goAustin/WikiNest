@@ -15,11 +15,15 @@ export type InlineContent = string | InlinePart[];
 export type FlagTone = "tip" | "warn" | "gap";
 
 /** One stop on a trip map (Phase 8). x/y are fractions of the canvas (0–1), schematic
-    not geodetic; kind tints the pin: stay = base/hotel, trip = day-trip stop. */
+    not geodetic; kind tints the pin: stay = base/hotel, trip = day-trip stop.
+    Phase 9: lat/lng (copied from a page's `**Coords:**` line) take precedence — the
+    renderer projects them, so positions become data-derived instead of judged. */
 export interface TripMapPin {
   n: number;
   x: number;
   y: number;
+  lat?: number;
+  lng?: number;
   kind?: "stay" | "trip";
   title: string;
   day?: string;

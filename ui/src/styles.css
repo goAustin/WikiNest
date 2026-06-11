@@ -682,6 +682,10 @@ button { font-family: inherit; cursor: pointer; }
 .hist-files { font-family: var(--mono); font-size: 11px; color: var(--ink-faint); margin-top: 4px; }
 /* Phase 8: itemized trip-map change on a plan commit, e.g. "+2 maps · +7 pins". */
 .hist-maps { display: inline-flex; align-items: center; gap: 5px; font: 500 11.5px/1 var(--sans); color: var(--accent-ink); background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: 9px; padding: 3px 8px; margin-top: 6px; }
+
+/* Phase 9: a place page's stored coordinate (the `**Coords:**` engine line). */
+.coords-chip { display: inline-flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 11px; color: var(--ink-mute); background: var(--raised); border: 1px solid var(--line); border-radius: 9px; padding: 3px 8px; }
+.coords-chip svg { color: var(--accent); }
 .hist-undo { margin-left: auto; font-size: 12.5px; font-weight: 500; color: var(--accent-ink); background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: 8px; padding: 6px 11px; flex: none; }
 .hist-undo:hover { background: var(--accent); color: #fff; }
 

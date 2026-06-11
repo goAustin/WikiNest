@@ -78,10 +78,16 @@ function parseMapFence(payload: string): { gap?: string; maps: TripMapData[] } |
       for (const p of m.pins) {
         if (!p || typeof p.title !== "string") continue;
         const x = Number(p.x), y = Number(p.y);
+        // Real coordinates (Phase 9) ride along when plausible; the renderer projects
+        // them and ignores x/y on those pins. Same validity rules as src/ops/coords.ts.
+        const lat = Number(p.lat), lng = Number(p.lng);
+        const hasGeo = Number.isFinite(lat) && Number.isFinite(lng)
+          && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0);
         pins.push({
           n: pins.length + 1,
           x: clamp01(Number.isFinite(x) ? x : 0.5),
           y: clamp01(Number.isFinite(y) ? y : 0.5),
+          ...(hasGeo ? { lat, lng } : {}),
           ...(p.kind === "stay" || p.kind === "trip" ? { kind: p.kind } : {}),
           title: p.title,
           ...(p.day != null ? { day: String(p.day) } : {}),
@@ -203,6 +209,7 @@ export function mdToBlocks(markdown: string): Block[] {
       continue;
     }
     if (/^\*\*Type:\*\*/.test(line)) continue; // shown as the kind tag instead
+    if (/^\*\*Coords:\*\*/.test(line)) continue; // surfaced as the coords chip (Phase 9)
 
     const heading = line.match(/^#{2,6}\s+(.+)/);
     const item = line.match(/^[-*]\s+(.+)/);

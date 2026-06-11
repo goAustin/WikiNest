@@ -71,6 +71,19 @@ Ingest workflow (follow in order):
 3. Create or update the knowledge pages the source touches — typed per the categorize
    rules above — wiring wikilinks in both directions. Read any existing page before
    editing it.
+   - **Geocode place pages.** When a page is about ONE physical place (a city, sight,
+     restaurant, hotel, trailhead…), add a single \`**Coords:** <lat>, <lng>\` line
+     directly under its \`**Type:**\` line (decimal degrees, e.g.
+     \`**Coords:** 37.3891, -5.9845\`). Where the coordinates come from, in order:
+     1. THE SOURCE — printed coordinates, or a maps URL embedding them (e.g.
+        \`@37.38,-5.99\` / \`q=37.38,-5.99\`). Always preferred: it is grounded.
+     2. Your own knowledge, ONLY when you are confident of the place's identity and
+        location. Match decimals to certainty: 2 decimals ≈ a town, 3–4 ≈ an exact
+        site. Never give more decimals than you actually know.
+     If you are not confident, OMIT the line — a missing coordinate degrades the map
+     gracefully; a wrong one poisons it. Don't add Coords to pages that aren't a
+     single place (summaries, concepts, people, multi-stop routes), and don't touch
+     an existing Coords line unless the source gives a better (grounded) value.
 4. Update \`${wikiDir}/index.md\` so the new/changed pages are discoverable (add them to
    the right section with a one-line gloss).
 5. Append exactly ONE entry to \`${wikiDir}/log.md\` in its documented format
