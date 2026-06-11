@@ -146,6 +146,24 @@ export function App() {
       catch (e) { setToast({ msg: `Couldn't reorder collection: ${(e as Error).message}` }); }
     }), [topicId, serialize]);
 
+  // Rename a raw source file. A real, undoable operation server-side (the file moves,
+  // wiki references follow); on success reload the catalog and follow the page to its
+  // new path. Serialized because it also rewrites collections.json member paths.
+  const onRenameSource = useCallback((path: string, name: string) =>
+    serialize(async () => {
+      try {
+        const r = await api.renameSource(path, name, topicId);
+        if (!r.committed) return; // same name — nothing changed
+        cache.current.clear();
+        await loadPages();
+        void loadCollections();
+        setView((v) => (v === path ? r.path : v));
+        setToast({ msg: `Renamed to ${r.path.split("/").pop()}` });
+      } catch (e) {
+        setToast({ msg: `Rename failed: ${(e as Error).message}` });
+      }
+    }), [topicId, serialize, loadPages, loadCollections]);
+
   // Permanently delete a topic: drop the server-side vault, then its client-side metadata.
   // useTopics.deleteTopic falls back to the default topic if the deleted one was active,
   // which re-keys loadPages/loadCollections and reloads the new active topic. The default
@@ -471,6 +489,7 @@ export function App() {
         onSetMember={onSetMember}
         onSetCollectionColor={onSetCollectionColor}
         onReorderCollection={onReorderCollection}
+        onRenameSource={onRenameSource}
         onIngest={() => setModal("ingest")}
         onHistory={openHistory}
         topics={topics.topics}
@@ -523,6 +542,7 @@ export function App() {
           collections={collections}
           onCreateCollection={onCreateCollection}
           onSetMember={onSetMember}
+          onRenameSource={onRenameSource}
         />
 
         {!chatOpen && <AskBar onAsk={(q) => ask(q, { reset: true })} hidden={false} busy={turns.some((t) => !t.done)} />}

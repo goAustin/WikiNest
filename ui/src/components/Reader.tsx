@@ -120,24 +120,51 @@ const GROUPS: { label: string; kinds: string[] }[] = [
 type DragState = { enabled: boolean; dragPath: string | null; onStart: (p: string) => void; onEnd: () => void };
 
 // ---- A page row. Knowledge rows are drag sources (grip handle); collection members render
-// the same row with a hover × to remove. Clicking always just navigates. ----
+// the same row with a hover × to remove; source rows get a hover pencil that edits the
+// filename in place. Clicking always just navigates. ----
 function PageRow({
   p,
   current,
   nav,
   drag,
   onRemove,
+  onRename,
 }: {
   p: PageSummary;
   current: string;
   nav: (path: string) => void;
   drag?: DragState;
   onRemove?: (path: string) => void;
+  onRename?: (path: string, name: string) => void;
 }) {
   const IconC = kindIcon(p.kind);
   const canDrag = !!drag && drag.enabled;
+  const [editing, setEditing] = useState(false);
+  const stem = (p.path.split("/").pop() ?? "").replace(/\.md$/i, "");
+  const [name, setName] = useState(stem);
+
+  if (editing && onRename) {
+    const commit = () => {
+      const n = name.trim();
+      if (n && n !== stem) onRename(p.path, n);
+      setEditing(false);
+    };
+    return (
+      <div className="side-item-wrap">
+        <input
+          className="sec-input row-rename-input"
+          autoFocus
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={() => setEditing(false)}
+          onKeyDown={(e) => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEditing(false); }}
+        />
+      </div>
+    );
+  }
+
   return (
-    <div className={"side-item-wrap" + (onRemove ? " removable" : "")}>
+    <div className={"side-item-wrap" + (onRemove ? " removable" : "") + (onRename ? " renamable" : "")}>
       <button
         className={"side-item" + (current === p.path ? " active" : "") + (drag && drag.dragPath === p.path ? " dragging" : "")}
         draggable={canDrag}
@@ -150,6 +177,7 @@ function PageRow({
         <span>{p.title}</span>
       </button>
       {onRemove && <button className="row-remove" title="Remove from collection" onClick={() => onRemove(p.path)}><Ic.x size={13} /></button>}
+      {onRename && <button className="row-rename" title="Rename source file" onClick={() => { setName(stem); setEditing(true); }}><Ic.pencil size={12} /></button>}
     </div>
   );
 }
@@ -424,6 +452,7 @@ export function Sidebar({
   onSetMember,
   onSetCollectionColor,
   onReorderCollection,
+  onRenameSource,
   onIngest,
   onHistory,
   topics,
@@ -447,6 +476,7 @@ export function Sidebar({
   onSetMember: (id: string, path: string, op: "add" | "remove") => void;
   onSetCollectionColor: (id: string, color: string) => void;
   onReorderCollection: (id: string, dir: number) => void;
+  onRenameSource: (path: string, name: string) => void;
   onIngest: () => void;
   onHistory: () => void;
   topics: Topic[];
@@ -616,7 +646,7 @@ export function Sidebar({
             {sources.length > 0 && (
               <div className="side-group">
                 <div className="side-label">Sources <span style={{ color: "var(--ink-faint)", fontWeight: 500 }}>· raw</span></div>
-                <div className="side-sub">{sources.map((p) => <PageRow key={p.path} p={p} current={current} nav={nav} />)}</div>
+                <div className="side-sub">{sources.map((p) => <PageRow key={p.path} p={p} current={current} nav={nav} onRename={onRenameSource} />)}</div>
               </div>
             )}
           </>
@@ -824,6 +854,39 @@ function PageCollections({
   );
 }
 
+// ---- Rename control on an open source page. Sources keep their upload filename, which
+// often says nothing about the content (IMG_4506.PNG…) — this lets the user give the
+// file a telling name. The rename is a real, undoable operation server-side. ----
+function SourceRename({ path, onRename }: { path: string; onRename: (path: string, name: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const stem = (path.split("/").pop() ?? "").replace(/\.md$/i, "");
+  const [name, setName] = useState(stem);
+  const commit = () => {
+    const n = name.trim();
+    if (n && n !== stem) onRename(path, n);
+    setEditing(false);
+  };
+  if (!editing) {
+    return (
+      <button className="src-rename" title="Rename this source file" onClick={() => { setName(stem); setEditing(true); }}>
+        <Ic.pencil size={12} /> Rename
+      </button>
+    );
+  }
+  return (
+    <span className="src-rename-edit">
+      <input
+        className="sec-input"
+        autoFocus
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEditing(false); }}
+      />
+      <button className="sec-done" onClick={commit}>Rename</button>
+    </span>
+  );
+}
+
 // ---- Reading pane ----
 export function Reader({
   page,
@@ -836,6 +899,7 @@ export function Reader({
   collections,
   onCreateCollection,
   onSetMember,
+  onRenameSource,
 }: {
   page: { title: string; kind: string; path: string } | null;
   blocks: BlockT[];
@@ -848,6 +912,7 @@ export function Reader({
   collections: Collection[];
   onCreateCollection: (name: string) => Promise<Collection | null>;
   onSetMember: (id: string, path: string, op: "add" | "remove") => void;
+  onRenameSource: (path: string, name: string) => void;
 }) {
   // citation numbering local to the page
   const citeOrder: string[] = [];
@@ -897,6 +962,8 @@ export function Reader({
             <>
               <span className="meta-sep">·</span>
               <span style={{ fontFamily: "var(--mono)", fontSize: 12 }}>{page.path}</span>
+              {/* key resets the editor when navigating between sources */}
+              <SourceRename key={page.path} path={page.path} onRename={onRenameSource} />
             </>
           )}
           {page.kind !== "index" && (

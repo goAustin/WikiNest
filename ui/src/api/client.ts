@@ -50,6 +50,14 @@ export interface IngestResultDto extends MutationResult {
 export interface UploadResult {
   path: string;
 }
+/** Result of renaming a raw/ source (one undoable commit; content untouched). */
+export interface RenameSourceResult {
+  committed: boolean;
+  oid?: string;
+  touched: string[];
+  /** The source's path after the rename (the old path if nothing changed). */
+  path: string;
+}
 export interface HistoryEntry {
   oid: string;
   subject: string;
@@ -105,7 +113,15 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  if (!res.ok) {
+    // Surface the server's own error message (`{ error }`) over the bare status line.
+    let msg = `${res.status} ${res.statusText}`;
+    try {
+      const e = (await res.json()) as { error?: string };
+      if (e?.error) msg = e.error;
+    } catch { /* non-JSON body — keep the status line */ }
+    throw new Error(msg);
+  }
   return res.json() as Promise<T>;
 }
 
@@ -226,6 +242,11 @@ export function ingest(
   return postSse("/ingest", { source, model: opts.model, topic: opts.topic ?? DEFAULT_TOPIC }, (e) => {
     if (e.kind === "event") opts.onEvent?.(e.event);
   }, opts.signal) as Promise<IngestResultDto>;
+}
+
+/** Rename a raw/ source file (name with or without `.md`). One undoable operation. */
+export function renameSource(path: string, name: string, topic: string = DEFAULT_TOPIC): Promise<RenameSourceResult> {
+  return postJson("/source/rename", { path, name, topic });
 }
 
 /**

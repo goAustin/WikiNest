@@ -16,6 +16,7 @@ import { runAgentQuery } from "../agent/queryAgent.js";
 import { ensureRepo, history as gitHistory, undoCommit, undoLast } from "../git/repo.js";
 import { ingest as ingestOp } from "../ops/ingest.js";
 import { fileAnswer as fileAnswerOp } from "../ops/fileAnswer.js";
+import { renameSource as renameSourceOp } from "../ops/renameSource.js";
 import { KbIndex } from "../search/bm25.js";
 import { runQuery, CANNOT_CONFIRM_MESSAGE, NOT_INDEXED_MESSAGE } from "../search/query.js";
 import { rebuildIndex } from "../search/reindex.js";
@@ -36,6 +37,7 @@ import type {
   QueryResult,
   QuerySource,
   QueryTurn,
+  RenameSourceResult,
   UndoResult,
   UploadResult,
 } from "./types.js";
@@ -316,6 +318,30 @@ export async function fileAnswer(
     terminal: r.terminal,
     page: primaryPage(r.touched),
   };
+}
+
+/**
+ * Rename a `raw/` source file — one undoable commit that moves the file and rewrites
+ * old-path references in wiki pages (the source's content and assets are untouched).
+ * Collection members pointing at the old path follow it (display-only metadata, kept
+ * outside the commit like every collections.json edit).
+ */
+export async function renameSource(topicId: string, path: string, name: string): Promise<RenameSourceResult> {
+  const dir = await ensureTopicVault(topicId);
+  const r = await renameSourceOp({ workspaceRoot: dir, path, name });
+  if (r.committed) {
+    const collections = await readCollections(dir);
+    let moved = false;
+    for (const c of collections) {
+      const i = c.members.indexOf(path);
+      if (i !== -1) {
+        c.members[i] = r.path;
+        moved = true;
+      }
+    }
+    if (moved) await writeCollections(dir, collections);
+  }
+  return r;
 }
 
 /**

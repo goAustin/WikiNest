@@ -88,6 +88,16 @@ export interface IngestResultDto extends MutationResult {
   rawPath?: string;
 }
 
+/** Result of renaming a `raw/` source (one undoable commit; content untouched). */
+export interface RenameSourceResult {
+  /** False only for a same-name no-op. */
+  committed: boolean;
+  oid?: string;
+  touched: string[];
+  /** The source's path after the rename (the old path if nothing changed). */
+  path: string;
+}
+
 /** Result of staging uploaded file bytes to a server-side temp path for ingest. */
 export interface UploadResult {
   /** Absolute path of the staged file; feed it straight to `ingest`. */

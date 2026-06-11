@@ -185,6 +185,15 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     return send(res, 200, await core.deleteTopic(id));
   }
 
+  // Rename a raw/ source — one undoable commit; references in wiki pages follow.
+  if (method === "POST" && path === "/api/source/rename") {
+    const body = await readJson(req);
+    const p = str(body.path);
+    const name = str(body.name);
+    if (!p || !name) return send(res, 400, { error: "missing path or name" });
+    return send(res, 200, await core.renameSource(topicOf(body.topic), p, name));
+  }
+
   // Stage uploaded file bytes (drag/drop or picker) to a temp path, then the client
   // feeds that path to /api/ingest. Filename rides in ?name=; body is the raw bytes.
   if (method === "POST" && path === "/api/upload") {
