@@ -3,7 +3,7 @@
    reading sheet renders blocks produced from a page's real markdown. */
 import React, { useState, useRef, useEffect } from "react";
 import { Ic, type Icon } from "./icons";
-import { TopicSwitcher, TOPIC_COLORS, type Topic } from "./TopicSwitcher";
+import { TopicSwitcher, TOPIC_COLORS, type KnowledgeElementDraft, type Topic } from "./TopicSwitcher";
 import type { Collection, PageSummary, TopicType } from "../api/client";
 import type { Block as BlockT, Ctx, InlineContent, PreviewEntry } from "../types";
 
@@ -107,12 +107,14 @@ function kindIcon(kind: string): Icon {
 // schema order — followed by the fixed engine-kind groups. "Pages" is the catch-all
 // for wiki pages without a parseable `**Type:**` line (kind fallback "page"), so they
 // stay reachable from the sidebar instead of only via links/collections/search.
-function buildGroups(types: TopicType[]): { label: string; kinds: string[] }[] {
+// Schema groups are the user's defined KNOWLEDGE elements, so they render even while
+// empty (`always`) — a fresh vault shows its structure; engine groups appear on use.
+function buildGroups(types: TopicType[]): { label: string; kinds: string[]; always: boolean }[] {
   return [
-    ...types.map((t) => ({ label: t.label, kinds: [t.id] })),
-    { label: "Filed answers", kinds: ["answer"] },
-    { label: "Plans", kinds: ["plan"] },
-    { label: "Pages", kinds: ["page"] },
+    ...types.map((t) => ({ label: t.label, kinds: [t.id], always: true })),
+    { label: "Filed answers", kinds: ["answer"], always: false },
+    { label: "Plans", kinds: ["plan"], always: false },
+    { label: "Pages", kinds: ["page"], always: false },
   ];
 }
 
@@ -492,7 +494,7 @@ export function Sidebar({
   emptyTopic: boolean;
   onSwitchTopic: (id: string) => void;
   onRenameTopic: (id: string, name: string) => void;
-  onAddTopic: (name: string, template: string) => void;
+  onAddTopic: (name: string, elements: KnowledgeElementDraft[]) => void | Promise<void>;
   onSetTopicColor: (id: string, color: string) => void;
   onDeleteTopic: (id: string) => void;
 }) {
@@ -534,11 +536,14 @@ export function Sidebar({
   const sources = pages.filter((p) => p.group === "raw" && match(p));
   const byPath = new Map(pages.map((p) => [p.path, p]));
 
-  // Knowledge kind-groups with members present in the active topic (+ search filter).
+  // Knowledge kind-groups (+ search filter). Schema groups (the topic's KNOWLEDGE
+  // elements) always render so a new vault shows its structure; while searching,
+  // empty groups are hidden to keep results legible.
   const knowledge = buildGroups(types).map((g) => ({
     label: g.label,
+    always: g.always,
     rows: pages.filter((p) => g.kinds.includes(p.kind) && match(p)),
-  })).filter((g) => g.rows.length > 0);
+  })).filter((g) => (g.always && !needle) || g.rows.length > 0);
 
   // Collections to show, each with its member rows (filtered during search). When searching,
   // a collection with no matching member is hidden so results stay legible.
@@ -573,13 +578,9 @@ export function Sidebar({
         <input placeholder="Search this topic…" value={q} onChange={(e) => setQ(e.target.value)} disabled={emptyTopic} />
       </div>
       <div className="side-scroll">
-        {emptyTopic ? (
-          <div className="side-empty">
-            <Ic.layers className="ic" size={26} />
-            <div>This topic is empty.<br />Add a source or ask a question to begin.</div>
-          </div>
-        ) : (
-          <>
+        {/* Collections and Knowledge render even for a fresh, empty vault — the user
+            just defined its KNOWLEDGE elements and should see that structure. */}
+        <>
             {index && match(index) && (
               <div className="side-group">
                 <PageRow p={index} current={current} nav={nav} />
@@ -653,8 +654,7 @@ export function Sidebar({
                 <div className="side-sub">{sources.map((p) => <PageRow key={p.path} p={p} current={current} nav={nav} onRename={onRenameSource} />)}</div>
               </div>
             )}
-          </>
-        )}
+        </>
       </div>
       <div className="side-foot">
         <button className="foot-btn primary" onClick={onIngest}><Ic.plus size={15} /> Add source</button>

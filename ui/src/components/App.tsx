@@ -4,7 +4,7 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { Ic } from "./icons";
 import { Sidebar, Reader, PreviewCard } from "./Reader";
-import { useTopics } from "./TopicSwitcher";
+import { newTopicId, useTopics } from "./TopicSwitcher";
 import { AskBar, ChatPane } from "./Chat";
 import { IngestModal, HistoryModal, DownloadModal, Toast } from "./Modals";
 import * as api from "../api/client";
@@ -511,11 +511,14 @@ export function App() {
           if (t) setToast({ msg: `Switched to ${t.name}` });
         }}
         onRenameTopic={topics.renameTopic}
-        onAddTopic={(name, template) => {
-          const id = topics.addTopic(name);
-          // Provision the vault eagerly with the chosen schema template; on failure the
-          // vault still self-provisions lazily (knowledge schema) on first use.
-          api.createTopic(id, template).catch(() => {});
+        onAddTopic={async (name, elements) => {
+          // Provision the vault FIRST — its KNOWLEDGE elements become the baseline
+          // schema.json — so the catalog fetch after the switch renders the user's
+          // defined Knowledge groups. On failure the vault still self-provisions
+          // lazily (default knowledge schema) on first use.
+          const id = newTopicId();
+          try { await api.createTopic(id, elements); } catch { /* lazy fallback */ }
+          topics.addTopic(name, id);
           setToast({ msg: `Created "${name.trim() || "New topic"}"` });
         }}
         onSetTopicColor={topics.setTopicColor}

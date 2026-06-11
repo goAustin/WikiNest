@@ -178,12 +178,19 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
 
   // ---- topics ----
-  // Create: provision the vault eagerly with a template's page-type schema (Phase 7).
+  // Create: provision the vault eagerly with the user's KNOWLEDGE elements (the
+  // page-type groups the sidebar shows).
   if (method === "POST" && path === "/api/topics") {
     const body = await readJson(req);
     const id = str(body.topic);
     if (!id) return send(res, 400, { error: "missing topic" });
-    return send(res, 200, await core.createTopic(id, str(body.template)));
+    const elements = Array.isArray(body.elements)
+      ? (body.elements as { label?: unknown; rule?: unknown }[]).map((e) => {
+          const rule = str(e?.rule);
+          return { label: str(e?.label) ?? "", ...(rule ? { rule } : {}) };
+        })
+      : [];
+    return send(res, 200, await core.createTopic(id, elements));
   }
   // Delete a whole workspace vault — irreversible; `default` is protected.
   if (method === "POST" && path === "/api/topics/delete") {

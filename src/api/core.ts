@@ -23,7 +23,7 @@ import { rebuildIndex } from "../search/reindex.js";
 import { DEFAULT_TOPIC, deleteTopicVault, ensureTopicVault } from "../workspace.js";
 import { DEFAULT_MODEL, MODELS, modelById, PROVIDERS, probeLocal, type LocalProbe } from "../model/registry.js";
 import { COLLECTION_COLORS, newCollectionId, readCollections, writeCollections } from "./collections.js";
-import { readSchema, templateById, writeSchema } from "./schema.js";
+import { readSchema, templateById, typesFromElements, writeSchema, type KnowledgeElement } from "./schema.js";
 import { recategorize as recategorizeOp } from "../ops/recategorize.js";
 import type {
   Collection,
@@ -380,20 +380,23 @@ export async function deleteTopic(topicId: string): Promise<{ deleted: boolean }
 }
 
 /**
- * Provision a topic's vault eagerly with a template's page-type schema (Phase 7).
- * An already-established vault (its git repo exists) keeps its schema untouched —
- * changing an existing topic's taxonomy is `switchSchema`, which re-categorizes.
+ * Provision a topic's vault eagerly with the user's KNOWLEDGE elements — each becomes
+ * a schema type (a sidebar Knowledge group); empty/absent ⇒ the default knowledge
+ * taxonomy. An already-established vault (its git repo exists) keeps its schema
+ * untouched — changing an existing topic's taxonomy is `switchSchema`, which
+ * re-categorizes.
  */
-export async function createTopic(topicId: string, template?: string): Promise<{ types: TopicType[] }> {
+export async function createTopic(topicId: string, elements: KnowledgeElement[] = []): Promise<{ types: TopicType[] }> {
   const dir = await ensureTopicVault(topicId);
   try {
     if ((await stat(join(dir, ".git"))).isDirectory()) return { types: (await readSchema(dir)).types };
   } catch {
-    /* no repo yet — a fresh vault; the chosen schema goes into its baseline */
+    /* no repo yet — a fresh vault; the defined schema goes into its baseline */
   }
-  await writeSchema(dir, { types: templateById(template).types });
+  const types = typesFromElements(elements) ?? templateById(undefined).types;
+  await writeSchema(dir, { types });
   await ensureRepo(dir); // bake schema.json into the vault's baseline commit
-  return { types: templateById(template).types };
+  return { types };
 }
 
 export interface SwitchSchemaOpts {

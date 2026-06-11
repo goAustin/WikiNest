@@ -22,8 +22,9 @@ export const SUMMARY_TYPE: TopicType = {
   rule: "the condensed view of a single ingested source (one per source)",
 };
 
-/** The built-in templates offered at topic creation. `knowledge` doubles as the
- *  fallback for vaults with no schema.json (= exactly the pre-phase-7 taxonomy). */
+/** The built-in templates: the schema-switch options for existing topics. `knowledge`
+ *  doubles as the fallback for vaults with no schema.json (= exactly the pre-phase-7
+ *  taxonomy) and for new topics created without KNOWLEDGE elements. */
 export const TEMPLATES: { id: string; label: string; types: TopicType[] }[] = [
   {
     id: "knowledge",
@@ -63,6 +64,37 @@ export function templateById(id: string | undefined): { id: string; label: strin
 // A type id must be a single lowercase word: it's written as `**Type:** <Id>` in page
 // bodies and matched back by classify()'s `(\w+)` capture.
 const TYPE_ID = /^[a-z][a-z0-9]*$/;
+
+/** One user-defined KNOWLEDGE element from the new-topic form: the label is the
+ *  sidebar group the UI shows; the optional rule is the user's "what belongs here"
+ *  sentence (the agent's categorize instruction). */
+export interface KnowledgeElement {
+  label: string;
+  rule?: string;
+}
+
+/**
+ * Turn the user's KNOWLEDGE elements into the vault's schema types. Ids derive from
+ * labels (lowercased, non-alphanumerics stripped — the `**Type:** <Id>` word); rows
+ * with an empty label, an unusable id, or a duplicate id are dropped. The engine's
+ * `summary` type is always appended. Returns null when nothing valid remains, so the
+ * caller can fall back to the default taxonomy.
+ */
+export function typesFromElements(elements: KnowledgeElement[]): TopicType[] | null {
+  const out: TopicType[] = [];
+  const seen = new Set<string>();
+  for (const e of elements) {
+    const label = (typeof e?.label === "string" ? e.label : "").trim();
+    const id = label.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (!label || !TYPE_ID.test(id) || seen.has(id) || id === SUMMARY_TYPE.id) continue;
+    seen.add(id);
+    const rule = (typeof e.rule === "string" ? e.rule : "").trim() || `a page that belongs under "${label}"`;
+    out.push({ id, label, rule });
+  }
+  if (out.length === 0) return null;
+  out.push(SUMMARY_TYPE);
+  return out;
+}
 
 /**
  * Read the vault's schema, normalizing away malformed rows. Missing/corrupt file or

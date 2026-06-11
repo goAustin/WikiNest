@@ -25,13 +25,17 @@ export const TOPIC_COLORS = [
 const STORE_KEY = "llmwiki.topics";
 const ACTIVE_KEY = "llmwiki.activeTopic";
 
-/** The built-in schema templates (mirrors src/api/schema.ts TEMPLATES — the server
- *  owns the real types; this is just the picker's display copy). */
-export const SCHEMA_TEMPLATES = [
-  { id: "knowledge", label: "Knowledge", hint: "Concepts · Entities · Summaries" },
-  { id: "travel", label: "Travel", hint: "Locations · Attractions · Cuisine" },
-  { id: "message-log", label: "Message log", hint: "People · Events · Key Notes" },
-];
+/** One KNOWLEDGE element being defined in the new-topic pop-up (mirrors the API's
+ *  shape): the label becomes a sidebar Knowledge group; the rule guides the agent. */
+export interface KnowledgeElementDraft {
+  label: string;
+  rule: string;
+}
+
+/** A fresh client-side topic id (the opaque vault id the server provisions under). */
+export function newTopicId(): string {
+  return "topic-" + Date.now().toString(36);
+}
 
 function defaultTopic(): Topic {
   return { id: DEFAULT_ID, name: "My Wiki", color: "#3a6ea5" };
@@ -57,8 +61,9 @@ export interface TopicsApi {
   switchTopic: (id: string) => void;
   renameTopic: (id: string, name: string) => void;
   setTopicColor: (id: string, color: string) => void;
-  /** Returns the new topic's id (the caller provisions its vault server-side). */
-  addTopic: (name: string) => string;
+  /** Adds + switches to a topic. Pass the id when the caller provisioned the vault
+   *  up front (so the catalog fetch on switch sees its schema); generated otherwise. */
+  addTopic: (name: string, id?: string) => string;
   deleteTopic: (id: string) => void;
 }
 
@@ -82,8 +87,7 @@ export function useTopics(): TopicsApi {
     setTopics((ts) => (name.trim() ? ts.map((t) => (t.id === id ? { ...t, name: name.trim() } : t)) : ts));
   const setTopicColor = (id: string, color: string) =>
     setTopics((ts) => ts.map((t) => (t.id === id ? { ...t, color } : t)));
-  const addTopic = (name: string): string => {
-    const id = "topic-" + Date.now().toString(36);
+  const addTopic = (name: string, id: string = newTopicId()): string => {
     const color = TOPIC_COLORS[topics.length % TOPIC_COLORS.length];
     setTopics((ts) => [...ts, { id, name: name.trim() || "New topic", color }]);
     setActiveId(id);
@@ -121,7 +125,8 @@ export function TopicSwitcher({
   activeSources: number;
   onSwitch: (id: string) => void;
   onRename: (id: string, name: string) => void;
-  onAdd: (name: string, template: string) => void;
+  /** Create the topic from the pop-up's fields; awaited so the pop-up can show progress. */
+  onAdd: (name: string, elements: KnowledgeElementDraft[]) => void | Promise<void>;
   onSetColor: (id: string, color: string) => void;
   onDelete: (id: string) => void;
 }) {
@@ -131,9 +136,8 @@ export function TopicSwitcher({
   const [rname, setRname] = useState("");
   // Two-step confirm for deletion — destroying a vault is irreversible, unlike rename/recolour.
   const [confirmDel, setConfirmDel] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const [aname, setAname] = useState("");
-  const [atpl, setAtpl] = useState(SCHEMA_TEMPLATES[0].id);
+  // "New topic" opens a dedicated pop-up (name + KNOWLEDGE), not an inline form.
+  const [creating, setCreating] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
 
   const active = topics.find((t) => t.id === activeId) ?? topics[0];
@@ -143,13 +147,10 @@ export function TopicSwitcher({
     setOpen((o) => !o);
     setRenaming(null);
     setConfirmDel(false);
-    setAdding(false);
-    setAname("");
   };
   const choose = (id: string) => { if (id !== activeId) onSwitch(id); setOpen(false); };
   const startRename = (e: React.MouseEvent, t: Topic) => { e.stopPropagation(); setRenaming(t.id); setRname(t.name); setConfirmDel(false); };
   const saveRename = (id: string) => { onRename(id, rname); setRenaming(null); };
-  const saveAdd = () => { if (!aname.trim()) return; onAdd(aname.trim(), atpl); setOpen(false); setAdding(false); setAname(""); setAtpl(SCHEMA_TEMPLATES[0].id); };
 
   let popStyle: React.CSSProperties = {};
   if (rect) {
@@ -262,44 +263,117 @@ export function TopicSwitcher({
               </div>
             ))}
             <div className="tp-div" />
-            {adding ? (
-              <div className="tp-addwrap">
-                <div className="tp-addform">
-                  <input
-                    autoFocus
-                    value={aname}
-                    placeholder="Topic name…"
-                    onChange={(e) => setAname(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") saveAdd();
-                      if (e.key === "Escape") setAdding(false);
-                    }}
-                  />
-                  <button disabled={!aname.trim()} onClick={saveAdd}>Add</button>
-                </div>
-                {/* How the new topic organizes its pages (the vault's schema template). */}
-                <div className="tp-templates">
-                  {SCHEMA_TEMPLATES.map((t) => (
-                    <button
-                      key={t.id}
-                      className={"tp-tpl" + (t.id === atpl ? " on" : "")}
-                      title={t.hint}
-                      onClick={() => setAtpl(t.id)}
-                    >
-                      <span className="tp-tpl-name">{t.label}</span>
-                      <span className="tp-tpl-hint">{t.hint}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <button className="tp-add" onClick={() => setAdding(true)}>
-                <span className="tp-mark"><Ic.plus size={15} /></span> New topic
-              </button>
-            )}
+            <button className="tp-add" onClick={() => { setOpen(false); setCreating(true); }}>
+              <span className="tp-mark"><Ic.plus size={15} /></span> New topic
+            </button>
           </div>
         </>
       )}
+
+      {creating && <NewTopicModal onClose={() => setCreating(false)} onCreate={onAdd} />}
     </>
+  );
+}
+
+/** A blank KNOWLEDGE element row for the pop-up's editor. */
+const blankElement = (): KnowledgeElementDraft => ({ label: "", rule: "" });
+
+/* The new-topic pop-up: name the vault and define its KNOWLEDGE elements — they become
+   the sidebar's Knowledge groups (and the agent's categorize rules). At least one
+   element is required; a Summaries group is always added by the engine. */
+function NewTopicModal({
+  onClose,
+  onCreate,
+}: {
+  onClose: () => void;
+  onCreate: (name: string, elements: KnowledgeElementDraft[]) => void | Promise<void>;
+}) {
+  const [name, setName] = useState("");
+  const [elements, setElements] = useState<KnowledgeElementDraft[]>([blankElement()]);
+  const [busy, setBusy] = useState(false);
+
+  const filled = elements.filter((e) => e.label.trim());
+  const ready = !!name.trim() && filled.length > 0;
+
+  const setElement = (i: number, patch: Partial<KnowledgeElementDraft>) =>
+    setElements((es) => es.map((e, j) => (j === i ? { ...e, ...patch } : e)));
+  const removeElement = (i: number) => setElements((es) => es.filter((_, j) => j !== i));
+
+  const create = async () => {
+    if (!ready || busy) return;
+    setBusy(true); // the vault is provisioned before the switch — show that briefly
+    try {
+      await onCreate(name.trim(), filled);
+    } finally {
+      onClose();
+    }
+  };
+
+  return (
+    <div className="scrim" onClick={busy ? undefined : onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <div className="mh-ic"><Ic.layers size={19} /></div>
+          <div>
+            <div className="modal-title">New topic</div>
+            <div className="modal-sub">
+              Name the vault and define its KNOWLEDGE elements — the groups it organizes
+              its pages into.
+            </div>
+          </div>
+          <button className="icon-btn modal-x" onClick={onClose}><Ic.x size={17} /></button>
+        </div>
+        <div className="modal-body">
+          <label className="nt-label">Vault name</label>
+          <input
+            className="nt-input"
+            autoFocus
+            value={name}
+            placeholder="e.g. Coffee notes"
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}
+          />
+
+          <label className="nt-label">
+            Knowledge elements <span className="nt-label-sub">· required — shown as the sidebar's Knowledge groups</span>
+          </label>
+          {elements.map((el, i) => (
+            <div className="nt-el" key={i}>
+              <input
+                value={el.label}
+                placeholder="Element, e.g. Beans"
+                onChange={(e) => setElement(i, { label: e.target.value })}
+              />
+              <input
+                value={el.rule}
+                placeholder="What belongs here (guides the agent)"
+                onChange={(e) => setElement(i, { rule: e.target.value })}
+              />
+              {elements.length > 1 && (
+                <button className="nt-el-x" title="Remove element" onClick={() => removeElement(i)}>
+                  <Ic.x size={13} />
+                </button>
+              )}
+            </div>
+          ))}
+          <button className="nt-el-add" onClick={() => setElements((es) => [...es, blankElement()])}>
+            <Ic.plus size={13} /> Add element
+          </button>
+
+          <div className="nt-hint">
+            These elements matter: they become the vault's structure, and the agent uses
+            them on every ingest to decide which group each page files under. A Summaries
+            group (one page per ingested source) is always included.
+          </div>
+
+          <div className="modal-foot">
+            <button className="btn" onClick={onClose} disabled={busy}>Cancel</button>
+            <button className="btn primary" onClick={create} disabled={!ready || busy}>
+              {busy ? "Creating…" : "Create topic"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }

@@ -20,7 +20,7 @@ async function main(): Promise<void> {
   process.env.WIKI_WORKSPACE = ws;
 
   // Import after WIKI_WORKSPACE is set so vaults resolve into the temp container.
-  const { readSchema, writeSchema, templateById, TEMPLATES } = await import("../src/api/schema.js");
+  const { readSchema, writeSchema, templateById, typesFromElements, TEMPLATES } = await import("../src/api/schema.js");
   const core = await import("../src/api/core.js");
   const { recategorize } = await import("../src/ops/recategorize.js");
   const { ensureTopicVault } = await import("../src/workspace.js");
@@ -69,16 +69,32 @@ async function main(): Promise<void> {
       return relisted.pages.find((p) => p.path === "wiki/Old.md")?.kind;
     })()) === "page");
 
-    // --- createTopic: eager provisioning, established vaults untouched ---
-    const created = await core.createTopic("schema-check-create", "travel");
-    check("createTopic returns the template's types", created.types.some((t) => t.id === "cuisine"));
-    const again = await core.createTopic("schema-check-create", "message-log");
-    check("createTopic on an established vault keeps its schema", again.types.some((t) => t.id === "cuisine"));
+    // --- typesFromElements: the user's KNOWLEDGE elements become the schema ---
+    const derived = typesFromElements([
+      { label: "Trail Notes", rule: "a hike or walking route" },
+      { label: "Cuisine" },
+      { label: "  " }, // empty → dropped
+      { label: "Trail Notes!", rule: "dupe id" }, // same derived id → dropped
+    ]);
+    check("element labels derive lowercase ids", !!derived && derived.some((t) => t.id === "trailnotes" && t.label === "Trail Notes"));
+    check("a user rule is kept verbatim", derived?.find((t) => t.id === "trailnotes")?.rule === "a hike or walking route");
+    check("a missing rule gets a default", (derived?.find((t) => t.id === "cuisine")?.rule ?? "").includes("Cuisine"));
+    check("empty / duplicate-id elements are dropped", derived?.filter((t) => t.id !== "summary").length === 2);
+    check("the summary type is always appended", !!derived && derived[derived.length - 1].id === "summary");
+    check("no valid elements → null (caller falls back)", typesFromElements([{ label: "!!!" }]) === null);
+
+    // --- createTopic: eager provisioning from elements, established vaults untouched ---
+    const created = await core.createTopic("schema-check-create", [{ label: "Cuisine", rule: "food" }]);
+    check("createTopic returns the element-derived types", created.types.some((t) => t.id === "cuisine"));
+    const again = await core.createTopic("schema-check-create", [{ label: "People" }]);
+    check("createTopic on an established vault keeps its schema", again.types.some((t) => t.id === "cuisine") && !again.types.some((t) => t.id === "people"));
+    const noElements = await core.createTopic("schema-check-noel");
+    check("createTopic without elements falls back to the knowledge taxonomy", noElements.types.some((t) => t.id === "entity"));
 
     // --- recategorize: same-taxonomy switch is a no-op before any model call ---
     const noop = await recategorize({
-      types: templateById("travel").types,
-      workspaceRoot: await ensureTopicVault("schema-check-create"),
+      types: templateById("knowledge").types, // schema-check-noel holds the knowledge taxonomy
+      workspaceRoot: await ensureTopicVault("schema-check-noel"),
       signal: new AbortController().signal,
     });
     check("recategorize to the same taxonomy → no-op", !noop.committed && noop.terminal === "end_turn");

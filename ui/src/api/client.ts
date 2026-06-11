@@ -259,9 +259,16 @@ export function renameSource(path: string, name: string, topic: string = DEFAULT
   return postJson("/source/rename", { path, name, topic });
 }
 
-/** Provision a new topic's vault with a template's page-type schema (Phase 7). */
-export function createTopic(topic: string, template: string): Promise<{ types: TopicType[] }> {
-  return postJson("/topics", { topic, template });
+/** One user-defined KNOWLEDGE element — becomes a schema type, shown as a sidebar
+ *  Knowledge group; the optional rule is the user's "what belongs here" sentence. */
+export interface KnowledgeElement {
+  label: string;
+  rule?: string;
+}
+
+/** Provision a new topic's vault with the user's KNOWLEDGE elements (its page-type schema). */
+export function createTopic(topic: string, elements: KnowledgeElement[]): Promise<{ types: TopicType[] }> {
+  return postJson("/topics", { topic, elements });
 }
 
 /**
