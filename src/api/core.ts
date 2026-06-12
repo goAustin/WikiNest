@@ -230,7 +230,7 @@ export async function query(topicId: string, question: string, opts: QueryOpts =
         index.search(question, QUERY_TOP_K).length === 0);
 
     if (goAgent) {
-      const { answer, readPaths } = await runAgentQuery(dir, question, {
+      const { answer, readPaths, artifacts } = await runAgentQuery(dir, question, {
         onDelta: opts.onDelta,
         ...(opts.model ? { model: opts.model } : {}),
         ...(opts.signal ? { signal: opts.signal } : {}),
@@ -239,7 +239,12 @@ export async function query(topicId: string, question: string, opts: QueryOpts =
         history,
       });
       const sources = agentSources(readPaths);
-      return { answer, grounded: answer.trim() !== "" && sources.length > 0, sources };
+      return {
+        answer,
+        grounded: answer.trim() !== "" && sources.length > 0,
+        sources,
+        ...(artifacts.length ? { artifacts } : {}),
+      };
     }
   }
 
@@ -250,6 +255,21 @@ export async function query(topicId: string, question: string, opts: QueryOpts =
   });
   const grounded = answer !== CANNOT_CONFIRM_MESSAGE && answer !== NOT_INDEXED_MESSAGE;
   return { answer, grounded, sources };
+}
+
+/**
+ * Resolve a skill-produced download (Phase 13) to its absolute path. The id is the
+ * filename under the vault's `artifacts/` dir; anything that isn't a single safe
+ * path segment, or doesn't exist as a file, resolves to null — the route 404s.
+ */
+export async function artifactFile(topicId: string, id: string): Promise<string | null> {
+  if (!id || /[/\\]/.test(id) || id.startsWith(".")) return null;
+  const abs = join(await ensureTopicVault(topicId), "artifacts", id);
+  try {
+    return (await stat(abs)).isFile() ? abs : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The new/updated wiki page worth navigating to after a mutation. */

@@ -17,6 +17,7 @@
     "serve": "tsx scripts/serve.ts",
     "check:api": "tsx scripts/check-api.ts",
     "check:schema": "tsx scripts/check-schema.ts",
+    "check:skills": "tsx scripts/check-skills.ts",
     "typecheck": "tsc --noEmit"
   },
   "keywords": [],

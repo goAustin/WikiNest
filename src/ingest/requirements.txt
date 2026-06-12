@@ -9,3 +9,7 @@ markitdown[all]==0.1.6
 # get_images(full=True), extract_image, get_image_rects) have been stable since 1.18;
 # bounded to the 1.x line so a future major can't silently change them.
 pymupdf>=1.24,<2.0
+
+# Skills (Phase 13): the travel-planner builder (skills/travel-planner/scripts/
+# build_itinerary.py) renders styled .xlsx itineraries. Bounded to the 3.x line.
+openpyxl>=3.1,<4.0

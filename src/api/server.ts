@@ -4,6 +4,7 @@
 // and for fileAnswer. This is the *only* new structure the §4 boundary adds; the
 // contract itself lives in core.ts and could be bound to Tauri/Electron IPC instead.
 
+import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import * as core from "./core.js";
 import type { StreamEvent } from "./types.js";
@@ -123,6 +124,27 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (method === "GET" && path === "/api/ungeocoded") {
     return send(res, 200, await core.ungeocodedPlaces(topicOf(url.searchParams.get("topic"))));
   }
+  // Download a skill-produced artifact (Phase 13) — the only binary route. The id is
+  // the filename under the vault's artifacts/ dir (validated to one safe segment in
+  // core); served as an attachment so the browser saves rather than renders it.
+  if (method === "GET" && path === "/api/artifact") {
+    const id = str(url.searchParams.get("id"));
+    if (!id) return send(res, 400, { error: "missing ?id" });
+    const abs = await core.artifactFile(topicOf(url.searchParams.get("topic")), id);
+    if (!abs) return send(res, 404, { error: "not found" });
+    const bytes = await readFile(abs);
+    res.writeHead(200, {
+      "content-type": id.endsWith(".xlsx")
+        ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        : "application/octet-stream",
+      "content-disposition": `attachment; filename="${id}"`,
+      "access-control-allow-origin": "*",
+      "content-length": bytes.length,
+    });
+    res.end(bytes);
+    return;
+  }
+
   if (method === "GET" && path === "/api/history") {
     const page = str(url.searchParams.get("page"));
     return send(res, 200, { commits: await core.history(topicOf(url.searchParams.get("topic")), page) });

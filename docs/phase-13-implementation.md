@@ -58,8 +58,10 @@ this skill doesn't, and a general executor can rank up later if a skill demands 
 - **Artifact channel** — the genuinely new infrastructure, reusable by every future
   skill:
   - Files land in `workspace/topics/<id>/artifacts/` — per-topic like everything
-    else, ignored by the vault's git (seed `.gitignore` + the same lazy-ensure
-    treatment collections.json got) so undo/history never sees binaries.
+    else, ignored by the vault's git. The collections.json precedent turned out to
+    be in-code, not a .gitignore migration: `IGNORED_PREFIXES` in `git/repo.ts` is
+    the authoritative commit gate, so adding `artifacts/` there covers existing
+    vaults with no migration (new vaults also get the .gitignore line).
   - `GET /api/artifact?topic=&id=` in `src/api/server.ts` — id constrained to one
     safe path segment, served with `Content-Disposition: attachment` and the xlsx
     content type. 404 on anything missing or out-of-range.
@@ -109,25 +111,60 @@ from the same cited facts, map links from wiki pages) → `task_skill_run(...)` 
 returns artifact id → answer closes mentioning the file; the turn shows a download
 chip; the user opens a styled .xlsx.
 
+## The bug the E2E found: answer assembly, not model behavior
+
+`runAgentQuery` returned "the final assistant turn's text" as the answer — right
+for every pre-skills turn, where tool calls precede the prose. A skill turn inverts
+that by design: the plan streams FIRST, then the skill calls run, and the final
+assistant message is just the one-line closer. So the first E2E runs returned a
+253-char answer while a complete 5k-char plan (map fence, day tables, callouts) sat
+discarded in an earlier assistant turn — and the UI, which swaps the streamed text
+for the final answer at `done`, showed the user their plan and then deleted it.
+Fix: when the run produced artifacts, the answer is ALL assistant text in order
+(joined `\n\n`); without artifacts the old heuristic stands, so non-skill turns are
+byte-identical. (A session pitfall worth recording: two of the "failed" verification
+runs were actually hitting a stale server process — kill by listener PID, not by
+pgrep pattern, before re-testing.)
+
 ## Validation
 
-- **Unit (tsx smokes, the house pattern):** registry parses the real travel-planner
-  frontmatter and skips a broken package; `task_skill_read` serves SKILL.md and
-  references but rejects traversal (`../`, absolute, nested weirdness);
-  `task_skill_run` rejects unknown skill/script names and malformed spec JSON before
-  spawning, builds the exact argv, surfaces script stderr as a tool error, and
-  reports the artifact; the artifact route streams bytes with attachment headers and
-  404s a bad id; prompt gating both ways (skills present → ambient section; empty
-  registry → prompt byte-identical to Phase 12).
-- **Builder direct:** run `build_itinerary.py` against the SKILL.md compact example
-  spec; the file opens clean (xlsx is a zip — sanity-check contents
-  programmatically, then eyeball once in a real spreadsheet app).
-- **Live E2E** (gpt-4o-mini or MiniMax M3 — the Anthropic key is out of credits):
-  plan turn on the Trips vault → expect skill read, a spec whose facts all trace to
-  wiki pages, a successful run, a downloadable file with day bands/highlights/links
-  intact, and CJK content rendered correctly if the trip notes are Chinese. Weak-model
-  watch items: invented spec facts (the grounding contract applies to specs too) and
-  truncated tool input (the token-budget tension above).
+- **Unit (`pnpm check:skills`, 38 checks, all green):** registry parses the real
+  travel-planner frontmatter (folded `>-` description joins to one line) and skips a
+  broken package; `task_skill_read` serves SKILL.md and references but rejects
+  traversal and absolute paths; `task_skill_run` rejects unknown skill/script names
+  and malformed spec JSON before any subprocess, runs the real builder end-to-end
+  (zip magic verified), surfaces script stderr as a tool error, and records the
+  artifact on ctx; prompt gating both ways (no skills ≡ empty skills, byte-identical
+  to the Phase 12 prompt); `artifactFile` nulls traversal/dotfile/missing ids; the
+  HTTP route serves attachment headers + the exact bytes and 400/404s bad requests;
+  `commitOperation` excludes `artifacts/` while committing wiki content beside it.
+- **Builder direct:** `build_itinerary.py` against the SKILL.md compact example spec
+  → sakura title banner, header row, DAY band, CJK content intact (inspected
+  programmatically via openpyxl).
+- **Live E2E (MiniMax M3, real key, Trips vault)** — "Plan me 3 days in Seoul from
+  my notes, and make me a spreadsheet itinerary file I can keep":
+  - Read 8 Seoul pages → SKILL.md → both reference docs → assembled a grounded spec
+    → ran the builder → answer = full plan (map fence with 4 stored-coordinate
+    pins, 3 day sections, Tip/Warning/Gap callouts) + one closing line naming the
+    file, no invented link.
+  - The spreadsheet honors the skill's vocabulary unprompted: midnight theme chosen
+    *for* Seoul ("dark slate + electric blue — nightlife, modern cities"), warm-fill
+    highlights on exactly the food cells, red warnings ("Closed Tuesdays"), a map
+    hyperlink lifted from a wiki page.
+  - **The grounding contract carried into the file:** every spot-checked cell traces
+    to a wiki page (hanbok = free entry, bindaetteok/mayak gimbap/yukhoe,
+    galmaegisal + naengmyeon, cable-car queues — all verified in source pages), most
+    cells carry inline `(wiki/….md)` citations, and missing knowledge appears as
+    explicit Gap rows ("no Mapo BBQ venue or Jongno↔Mapo transit in your wiki —
+    ingest a source") instead of invented venues.
+  - Download via `GET /api/artifact` → correct xlsx content type, attachment
+    disposition, file opens clean.
+- **Known warts (recorded, not blocking):** M3 narrates between tool calls ("Now
+  let me read the travel-planner skill…") and those short segments ride along in
+  the joined answer — honest but chatty; a quiet-tool-use prompt nudge or smarter
+  assembly could trim it. One run defined a `Stay` column it then left empty
+  (violating the skill's own "no empty leftover columns" bar) — model quality, not
+  host. No `max_tokens` truncation observed at 16384.
 
 ## Future (deliberately not built)
 

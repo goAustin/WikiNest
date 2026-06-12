@@ -36,10 +36,13 @@ const AUTHOR = { name: "LLM-Wiki", email: "agent@llm-wiki.local" } as const;
 
 /**
  * Files the vault keeps but never commits, so they stay out of operation history and
- * undo: the derived BM25 cache (`.kb/`), and `collections.json` — the user's display-only
- * page groupings (Collections), which are metadata, not wiki content (see api/core.ts).
+ * undo: the derived BM25 cache (`.kb/`), `collections.json` — the user's display-only
+ * page groupings (Collections), which are metadata, not wiki content (see api/core.ts) —
+ * and `artifacts/` — regenerable skill outputs (Phase 13), binaries that would bloat
+ * undo/history. This list is the authoritative gate (commitOperation), so existing
+ * vaults whose .gitignore predates an entry are covered without migration.
  */
-const IGNORED_PREFIXES = [".kb/", "collections.json"];
+const IGNORED_PREFIXES = [".kb/", "collections.json", "artifacts/"];
 
 function isIgnored(filepath: string): boolean {
   return IGNORED_PREFIXES.some((p) => filepath === p.replace(/\/$/, "") || filepath.startsWith(p));
@@ -72,7 +75,8 @@ export async function ensureRepo(dir: string): Promise<WikiRepo> {
     await fs.promises.writeFile(
       join(dir, ".gitignore"),
       "# Derived BM25 index — rebuilt with `pnpm kb:index`, never committed.\n.kb/\n" +
-        "# User's display-only page groupings (Collections) — metadata, not wiki content.\ncollections.json\n",
+        "# User's display-only page groupings (Collections) — metadata, not wiki content.\ncollections.json\n" +
+        "# Skill outputs (Phase 13) — regenerable derived files, never committed.\nartifacts/\n",
       "utf8",
     );
     await commitOperation(repo, "baseline: seed workspace");

@@ -91,6 +91,9 @@ export interface QueryResult {
   /** True when the answer came from the model (vs a refusal / not-indexed short-circuit). */
   grounded: boolean;
   sources: QuerySource[];
+  /** Files produced by skill runs during a plan turn (Phase 13). `id` is the download
+      key for GET /api/artifact; `name` is the human-facing filename. */
+  artifacts?: { id: string; name: string }[];
 }
 
 /** Result of a mutating operation (ingest / fileAnswer). */

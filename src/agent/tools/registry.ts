@@ -8,6 +8,8 @@ import { grepTool } from "./grep.js";
 import { listTool } from "./list.js";
 import { listCollectionsTool } from "./listCollections.js";
 import { readTool } from "./read.js";
+import { skillReadTool } from "./skillRead.js";
+import { skillRunTool } from "./skillRun.js";
 import { toToolDef, type Tool } from "./types.js";
 import { writeTool } from "./write.js";
 
@@ -33,6 +35,13 @@ export const QUERY_TOOLS: readonly Tool[] = [
   grepTool,
   listCollectionsTool,
 ];
+
+/**
+ * The skill tools (Phase 13) — added to the plan path only, and only when skill
+ * packages are installed (queryAgent). Query/ingest/file-answer never see them:
+ * artifacts are a plan-turn deliverable, not a general capability.
+ */
+export const SKILL_TOOLS: readonly Tool[] = [skillReadTool, skillRunTool];
 
 export class ToolRegistry {
   private readonly byName = new Map<string, Tool>();

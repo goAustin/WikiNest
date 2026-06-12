@@ -191,6 +191,19 @@ export function ChatPane({
                           ))}
                         </div>
                       )}
+                      {/* Phase 13 — files produced by skill runs: plain download links,
+                          served by GET /api/artifact (already resolved to URLs in App). */}
+                      {!!turn.artifacts?.length && (
+                        <div className="artifact-row">
+                          {turn.artifacts.map((a, i) => (
+                            <a key={i} className="artifact-chip" href={a.url} download={a.name}>
+                              <Ic.download size={15} />
+                              <span className="artifact-name">{a.name}</span>
+                              <span className="artifact-hint">Download</span>
+                            </a>
+                          ))}
+                        </div>
+                      )}
                       {/* Phase 10 — lazy geocode backfill: a plan that found place pages
                           without stored coordinates offers to fill them in (one undoable
                           op); their pins fall back to schematic placement until then. */}

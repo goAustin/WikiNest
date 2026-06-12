@@ -343,7 +343,16 @@ export function App() {
             upd({ parts: parseInline(acc), answerText: acc });
           },
         });
-        upd({ parts: parseInline(result.answer), answerText: result.answer, sources: result.sources, grounded: result.grounded, done: true });
+        upd({
+          parts: parseInline(result.answer),
+          answerText: result.answer,
+          sources: result.sources,
+          grounded: result.grounded,
+          done: true,
+          // Skill outputs (Phase 13) resolve to download URLs here, so the chat pane
+          // renders plain <a href> chips without knowing the active topic.
+          artifacts: result.artifacts?.map((a) => ({ name: a.name, url: api.artifactUrl(a.id, topicId) })),
+        });
         // Plan turns: surface how many place pages lack stored coordinates, so the
         // user can backfill them (Phase 10) instead of living with schematic pins.
         if (opts?.mode === "plan" && result.grounded) {

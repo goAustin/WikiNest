@@ -48,6 +48,8 @@ export interface QueryResult {
   answer: string;
   grounded: boolean;
   sources: QuerySource[];
+  /** Files produced by skill runs during a plan turn (Phase 13). */
+  artifacts?: { id: string; name: string }[];
 }
 export interface MutationResult {
   committed: boolean;
@@ -194,6 +196,11 @@ export function listPages(topic: string = DEFAULT_TOPIC): Promise<{ pages: PageS
 
 export function getPage(path: string, topic: string = DEFAULT_TOPIC): Promise<PageContent> {
   return getJson(`/page?path=${encodeURIComponent(path)}&topic=${encodeURIComponent(topic)}`);
+}
+
+/** Download URL for a skill-produced artifact (Phase 13) — used as a plain <a href>. */
+export function artifactUrl(id: string, topic: string = DEFAULT_TOPIC): string {
+  return `${API}/artifact?id=${encodeURIComponent(id)}&topic=${encodeURIComponent(topic)}`;
 }
 
 /** The model-picker capability snapshot: providers (+ configured), models, default. */

@@ -3,6 +3,7 @@
 // execution boundary (validate → check permissions → call).
 
 import type { ToolDef } from "../../model/types.js";
+import type { ArtifactRef, SkillInfo } from "../../skills/registry.js";
 import type { FileState } from "../fileState.js";
 
 /** Shared context handed to every tool invocation. */
@@ -13,6 +14,10 @@ export interface ToolContext {
   fileState: FileState;
   /** Whether mutating tools (write/edit) are permitted this run. */
   writesAllowed: boolean;
+  /** Skill packages available this run (plan mode, Phase 13); absent ⇒ no skill tools registered. */
+  skills?: SkillInfo[];
+  /** Files task_skill_run produced this run — collected deterministically for the query result. */
+  artifacts?: ArtifactRef[];
 }
 
 export type ValidationResult =

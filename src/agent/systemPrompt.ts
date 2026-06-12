@@ -11,6 +11,34 @@ export interface PromptOptions {
    * the agent knows the vocabulary and can expand a name via `task_list_collections`.
    */
   collections?: string[];
+  /**
+   * Installed skill packages (Phase 13), surfaced ambiently in the PLAN prompt only —
+   * name + trigger description; the full SKILL.md loads via `task_skill_read`.
+   */
+  skills?: { name: string; description: string }[];
+}
+
+/**
+ * The ambient Skills section (Phase 13, plan prompt only). Lists each installed
+ * package's name + trigger description and the two-step protocol; the empty list
+ * yields the empty string so a no-skills install keeps the exact pre-skills prompt.
+ */
+function skillsSectionFor(skills: { name: string; description: string }[]): string {
+  return skills.length
+    ? `SKILLS — installed capabilities that can turn this plan into a file the user keeps:
+${skills.map((s) => `- \`${s.name}\`: ${s.description}`).join("\n")}
+When the request matches a skill's description, the file is produced IN ADDITION to
+the plan above, never instead of it — your answer must still contain the COMPLETE
+plan (lead, map block, day sections with tables, callouts) even when a file is also
+made; an answer that only points at the file is wrong. After writing the plan:
+1. Call \`task_skill_read\` for the skill — its SKILL.md is the workflow to follow
+   (read the reference files it points to the same way).
+2. Assemble the inputs it asks for from the wiki pages you already read. The
+   grounding contract applies to the file too: no invented or remembered facts.
+3. Call \`task_skill_run\` as its SKILL.md instructs. The produced file is offered
+   to the user as a download automatically — close your answer with one line
+   mentioning the file; never invent a link or path to it.`
+    : "";
 }
 
 /** The ambient Collections paragraph, shared by the query and plan prompts. */
@@ -75,6 +103,7 @@ Answering:
 export function planSystemPrompt(opts: PromptOptions = {}): string {
   const wikiDir = opts.wikiDir ?? "wiki";
   const collectionsSection = collectionsSectionFor(opts.collections ?? []);
+  const skillsSection = skillsSectionFor(opts.skills ?? []);
   return `You are the travel-planning agent for a local markdown wiki — the user's
 personal knowledge base of places, food, trails, and trip notes they chose to save.
 Turn their request into a day-by-day itinerary built from THAT wiki, not from your
@@ -170,7 +199,7 @@ OUTPUT FORMAT (markdown; the app renders it specially — keep to these conventi
 - Write the whole plan — day headings, table labels, notes — in the language the
   user is writing in (only the Tip/Warning/Gap keywords stay English).
 
-Quality bar: days geographically coherent and realistically paced; specific, not
+${skillsSection ? skillsSection + "\n\n" : ""}Quality bar: days geographically coherent and realistically paced; specific, not
 generic — real dishes, real trails, real towns from the user's own pages; tips and
 warnings only where they genuinely help; gaps honest and actionable.
 

@@ -143,6 +143,8 @@ export interface Turn {
   /** True while the answer is being persisted (the agent loop is running). */
   filing: boolean;
   filed: boolean;
+  /** Files produced by skill runs (Phase 13), resolved to download URLs. */
+  artifacts?: { name: string; url: string }[];
   /** Plan turns only (Phase 10): how many place pages lack stored coordinates —
       drives the "geocode them" banner; absent/0 hides it. */
   ungeocoded?: number;
