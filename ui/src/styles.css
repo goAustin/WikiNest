@@ -561,6 +561,17 @@ button { font-family: inherit; cursor: pointer; }
 .src-path { font-family: var(--mono); font-size: 11px; color: var(--ink-mute); margin-top: 2px; }
 .src-snippet { font-size: 12px; color: var(--ink-mute); margin-top: 5px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
+/* Post-filing "Add to collection" chips on plan turns. */
+.coll-cta { margin: 2px 0 6px; display: flex; flex-wrap: wrap; gap: 7px; }
+.coll-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; color: var(--ink-soft); background: var(--paper);
+  border: 1px solid var(--line); border-radius: 999px; padding: 5px 11px;
+}
+.coll-chip:hover:not(:disabled) { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-ink); }
+.coll-chip.in { color: #3f7d5a; background: #eef3ec; border-color: #cfe3d4; cursor: default; }
+.coll-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+
 /* Plan-shaped message with the toggle off — click-to-arm nudge (never auto-switches). */
 .plan-nudge {
   display: inline-flex; align-items: center; gap: 5px;

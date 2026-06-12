@@ -389,7 +389,7 @@ export function App() {
         }
         cache.current.clear();
         await loadPages();
-        upd({ filing: false, filed: true });
+        upd({ filing: false, filed: true, filedPage: result.page });
         setToast({ msg: "Filed into wiki — a new linked page", action: result.page ? "View page" : undefined, target: result.page });
       } catch (e) {
         upd({ filing: false });
@@ -625,6 +625,8 @@ export function App() {
         onAsk={ask}
         onFile={fileAnswer}
         onGeocode={geocodeTurn}
+        collections={collections}
+        onSetMember={onSetMember}
         nav={nav}
         ctx={ctx}
         onClose={() => setChatOpen(false)}

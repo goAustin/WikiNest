@@ -6,7 +6,7 @@ import { Ic } from "./icons";
 import { Inline, WikiLink, Citation, Block } from "./Reader";
 import { mdToBlocks, parseInline } from "../lib/markdown";
 import { suggested as SUGGESTED } from "../data/models";
-import type { PageSummary } from "../api/client";
+import type { Collection, PageSummary } from "../api/client";
 import type { Ctx, Model, Provider, Turn } from "../types";
 
 // ---- ambient ask bar ----
@@ -46,6 +46,8 @@ export function ChatPane({
   onAsk,
   onFile,
   onGeocode,
+  collections,
+  onSetMember,
   nav,
   ctx,
   onClose,
@@ -61,6 +63,9 @@ export function ChatPane({
   onAsk: (q: string, opts?: { mode?: "plan" }) => void;
   onFile: (turnId: number) => void;
   onGeocode: (turnId: number) => void;
+  /** The user's Collections — drive the post-filing "Add to collection" chips. */
+  collections: Collection[];
+  onSetMember: (id: string, path: string, op: "add" | "remove") => void;
   nav: (path: string) => void;
   ctx: Ctx;
   onClose: () => void;
@@ -264,6 +269,27 @@ export function ChatPane({
                           </span>
                         )}
                       </div>
+                      {/* A filed plan can join the user's Collections — one click per
+                          collection, the user's action (the agent never writes them). */}
+                      {turn.filed && turn.mode === "plan" && turn.filedPage && collections.length > 0 && (
+                        <div className="coll-cta">
+                          {collections.map((c) => {
+                            const member = c.members.includes(turn.filedPage!);
+                            return (
+                              <button
+                                key={c.id}
+                                className={"coll-chip" + (member ? " in" : "")}
+                                disabled={member}
+                                title={member ? `Already in ${c.name}` : `Add this plan to ${c.name}`}
+                                onClick={() => onSetMember(c.id, turn.filedPage!, "add")}
+                              >
+                                <span className="coll-dot" style={{ background: c.color }} />
+                                {member ? <>In {c.name} <Ic.check size={12} /></> : <>Add to {c.name}</>}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </>
                   )}
                 </div>
