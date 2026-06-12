@@ -180,7 +180,7 @@ function PageRow({
       >
         {canDrag && <span className="drag-grip"><Ic.grip size={13} /></span>}
         {IconC({ className: "ic", size: 16 })}
-        <span>{p.title}</span>
+        <span>{p.group === "raw" ? stem : p.title}</span>
       </button>
       {onRemove && <button className="row-remove" title="Remove from collection" onClick={() => onRemove(p.path)}><Ic.x size={13} /></button>}
       {onRename && <button className="row-rename" title="Rename source file" onClick={() => { setName(stem); setEditing(true); }}><Ic.pencil size={12} /></button>}
