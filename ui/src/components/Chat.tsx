@@ -135,6 +135,11 @@ export function ChatPane({
         {turns.map((turn) => {
           const tctx = ctxFor(turn);
           const turnStreaming = !turn.done;
+          // Thinking = streaming but no visible answer yet. The model is working
+          // (reasoning, or the agent reading pages / calling tools) but hasn't
+          // emitted answer text — especially common now that <think> reasoning is
+          // stripped from the stream, which would otherwise leave dead air.
+          const thinking = turnStreaming && !turn.answerText.trim();
           return (
             <React.Fragment key={turn.id}>
               <div className="q-bubble">
@@ -158,7 +163,9 @@ export function ChatPane({
                       callouts render in-thread; while streaming, plain text (half a table
                       is noise) — except map fences, which StreamingPlan lifts out so raw
                       JSON never shows. Non-plan answers keep the inline rendering. */}
-                  {turn.mode === "plan" && turn.done ? (
+                  {thinking ? (
+                    <ThinkingDots label={turn.mode === "plan" ? "Planning your trip…" : "Thinking…"} />
+                  ) : turn.mode === "plan" && turn.done ? (
                     <div className="a-plan kind-plan">
                       {mdToBlocks(turn.answerText).map((b, i) => <Block key={i} b={b} ctx={tctx} />)}
                     </div>
@@ -290,6 +297,18 @@ export function ChatPane({
         </div>
       </div>
     </section>
+  );
+}
+
+// ---- "the model is working" indicator ----
+// Shown while a turn streams but has no answer text yet (reasoning / tool calls).
+// Animated dots + a label; pairs with the cursor-blink that takes over once text arrives.
+function ThinkingDots({ label }: { label: string }) {
+  return (
+    <div className="thinking" aria-live="polite">
+      <span className="think-dots"><i /><i /><i /></span>
+      <span className="think-label">{label}</span>
+    </div>
   );
 }
 
