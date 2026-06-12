@@ -87,9 +87,6 @@ export class OpenAICompatibleProvider implements ModelProvider {
       rejectFinal = reject;
     });
     const label = this.label;
-    // MiniMax M3 interleaves its reasoning into the content stream inside
-    // <think>…</think> tags. Strip them so the chat shows only the answer.
-    const stripThink = /minimax/i.test(model);
 
     async function* events(): AsyncGenerator<ModelEvent> {
       try {
@@ -99,7 +96,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
           throw new Error(`${label} request failed (${res.status} ${res.statusText})${detail ? `: ${detail}` : ""}`);
         }
 
-        const acc = new ResponseAccumulator(stripThink);
+        const acc = new ResponseAccumulator();
         for await (const data of sseData(res.body)) {
           if (data === "[DONE]") break;
           let chunk: ChatChunk;
@@ -149,13 +146,13 @@ class ResponseAccumulator {
   private usage = { inputTokens: 0, outputTokens: 0 };
   // tool calls arrive as fragments keyed by `index`; we assemble id/name/args.
   private readonly toolsByIndex = new Map<number, { id: string; name: string; args: string; started: boolean }>();
-  // <think> stripping state (only used when stripThink is set): whether we're
-  // currently inside a think block, and a tail held back in case a tag spans
-  // two content deltas (e.g. "<thi" + "nk>").
+  // <think> stripping state: whether we're currently inside a think block, and
+  // a tail held back in case a tag spans two content deltas (e.g. "<thi" + "nk>").
+  // Reasoning models (MiniMax M3, DeepSeek R1, GLM, local Ollama models, …)
+  // interleave reasoning into the content stream inside <think>…</think> tags;
+  // strip them for every model so reasoning never reaches the chat.
   private inThink = false;
   private holdback = "";
-
-  constructor(private readonly stripThink = false) {}
 
   *ingest(chunk: ChatChunk): Generator<ModelEvent> {
     if (chunk.usage) {
@@ -172,7 +169,7 @@ class ResponseAccumulator {
     if (!delta) return;
 
     if (typeof delta.content === "string" && delta.content.length > 0) {
-      const visible = this.stripThink ? this.filterThink(delta.content) : delta.content;
+      const visible = this.filterThink(delta.content);
       if (visible.length > 0) {
         this.text += visible;
         yield { type: "text_delta", text: visible };
