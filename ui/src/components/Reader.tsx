@@ -5,7 +5,7 @@ import React, { useState, useRef, useEffect } from "react";
 import { Ic, type Icon } from "./icons";
 import { TopicSwitcher, TOPIC_COLORS, type KnowledgeElementDraft, type Topic } from "./TopicSwitcher";
 import type { Collection, PageSummary, TopicType } from "../api/client";
-import { allPinsGeo, coordsOf, projectPins } from "../lib/geo";
+import { allPinsGeo, coordsOf, pinIsGeo, projectPins } from "../lib/geo";
 import { RealMap } from "./RealMap";
 import type { Block as BlockT, Ctx, InlineContent, PreviewEntry, TripMapData } from "../types";
 
@@ -748,6 +748,8 @@ function TripMap({ data }: { data: TripMapData }) {
   const pos = projectPins(data.pins);
   // Phase 12: the degradation ladder's top rung — every pin geocoded → real tiles.
   const real = !tilesFailed && allPinsGeo(data.pins);
+  // The stops keeping this cluster off real tiles (schematic x/y, no stored coords).
+  const coordless = data.pins.filter((p) => !pinIsGeo(p));
   // The stylized canvas can't pan/zoom, so clicking a stop only recentres real tiles.
   const focusStop = (i: number) => { setActive(i); if (real) setFocus((f) => ({ i, k: (f?.k ?? 0) + 1 })); };
   return (
@@ -793,6 +795,25 @@ function TripMap({ data }: { data: TripMapData }) {
           </div>
         ))}
       </div>
+      {/* The stylized canvas otherwise looks like a rendering bug — say WHY this
+          cluster isn't on real tiles, and what upgrades it (Phase 12's all-pins-geo
+          bar). Coordless stops are usually plan Gaps: not place pages yet at all. */}
+      {!real && (
+        <div className="tripmap-why">
+          <Ic.alert size={13} />
+          {coordless.length > 0 ? (
+            <span>
+              Sketch map — no stored coordinates for{" "}
+              <strong>{coordless.map((p) => p.title).join(", ")}</strong>. Ingest a source
+              naming {coordless.length === 1 ? "this stop" : "these stops"} (so each becomes
+              a place page with coordinates), then ask to revise the plan — once every stop
+              is pinned, this upgrades to a real map.
+            </span>
+          ) : (
+            <span>Real map tiles unavailable right now (offline?) — showing the sketch layout.</span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

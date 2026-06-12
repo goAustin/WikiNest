@@ -16,11 +16,16 @@ function validCoord(lat: number, lng: number): boolean {
     && !(lat === 0 && lng === 0);
 }
 
+/** True when this pin carries a valid stored coordinate (vs schematic x/y). */
+export function pinIsGeo(p: TripMapPin): boolean {
+  return p.lat !== undefined && p.lng !== undefined && validCoord(p.lat, p.lng);
+}
+
 /** True when EVERY pin carries a valid stored coordinate — the bar for rendering a
     cluster on real map tiles (Phase 12): a schematic pin has no geography to stand
     on, so one coordless pin keeps the whole cluster on the stylized canvas. */
 export function allPinsGeo(pins: TripMapPin[]): boolean {
-  return pins.length > 0 && pins.every((p) => p.lat !== undefined && p.lng !== undefined && validCoord(p.lat, p.lng));
+  return pins.length > 0 && pins.every(pinIsGeo);
 }
 
 /** The page's stored coordinate (first valid `**Coords:**` line), or null. */

@@ -382,6 +382,14 @@ button { font-family: inherit; cursor: pointer; }
 .rm-map .maplibregl-ctrl-attrib a { color: var(--ink-mute); }
 
 .tripmap-legend { display: flex; flex-direction: column; }
+/* Why this cluster is a sketch, not real tiles — and what upgrades it. */
+.tripmap-why {
+  display: flex; gap: 8px; align-items: flex-start; padding: 9px 16px 11px;
+  border-top: 1px solid var(--line-soft); font-size: 11.5px; line-height: 1.5;
+  color: var(--ink-mute); background: var(--raised);
+}
+.tripmap-why > svg { color: var(--flag); flex: none; margin-top: 2px; }
+.tripmap-why strong { color: var(--ink-soft); font-weight: 600; }
 .mp-stop { display: flex; align-items: flex-start; gap: 11px; width: 100%; text-align: left; padding: 11px 16px; border-top: 1px solid var(--line-soft); background: none; }
 .mp-stop:hover, .mp-stop.active { background: var(--raised); }
 .mp-stop.clickable { cursor: pointer; }
