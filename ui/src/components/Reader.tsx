@@ -736,6 +736,9 @@ function buildCanvas(seed: number) {
 
 function TripMap({ data }: { data: TripMapData }) {
   const [active, setActive] = useState<number | null>(null);
+  // A legend click recentres the real map on that stop; `k` bumps each click so
+  // re-clicking the same stop re-fires the effect (only meaningful on real tiles).
+  const [focus, setFocus] = useState<{ i: number; k: number } | null>(null);
   // Phase 12: real tiles failed at runtime (offline / style fetch / no WebGL) —
   // drop the cluster back to the stylized canvas for this render.
   const [tilesFailed, setTilesFailed] = useState(false);
@@ -745,6 +748,8 @@ function TripMap({ data }: { data: TripMapData }) {
   const pos = projectPins(data.pins);
   // Phase 12: the degradation ladder's top rung — every pin geocoded → real tiles.
   const real = !tilesFailed && allPinsGeo(data.pins);
+  // The stylized canvas can't pan/zoom, so clicking a stop only recentres real tiles.
+  const focusStop = (i: number) => { setActive(i); if (real) setFocus((f) => ({ i, k: (f?.k ?? 0) + 1 })); };
   return (
     <div className="tripmap">
       <div className="tripmap-head">
@@ -753,7 +758,7 @@ function TripMap({ data }: { data: TripMapData }) {
       </div>
       <div className="mp-canvas">
         {real ? (
-          <RealMap pins={data.pins} active={active} onActive={setActive} onFail={() => setTilesFailed(true)} />
+          <RealMap pins={data.pins} active={active} focus={focus} onActive={setActive} onFail={() => setTilesFailed(true)} />
         ) : (
           <>
             <svg className="mp-svg" viewBox="0 0 1000 580" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
@@ -777,8 +782,9 @@ function TripMap({ data }: { data: TripMapData }) {
       </div>
       <div className="tripmap-legend">
         {data.pins.map((p, i) => (
-          <div key={i} className={"mp-stop " + (p.kind || "") + (active === i ? " active" : "")}
-            onMouseEnter={() => setActive(i)} onMouseLeave={() => setActive((a) => (a === i ? null : a))}>
+          <div key={i} className={"mp-stop " + (p.kind || "") + (active === i ? " active" : "") + (real ? " clickable" : "")}
+            onMouseEnter={() => setActive(i)} onMouseLeave={() => setActive((a) => (a === i ? null : a))}
+            onClick={() => focusStop(i)}>
             <span className="mp-stop-n">{p.n}</span>
             <span className="mp-stop-body">
               <span className="mp-stop-title">{p.title}{p.day && <span className="mp-day">Day {p.day}</span>}</span>

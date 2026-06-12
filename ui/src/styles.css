@@ -384,6 +384,7 @@ button { font-family: inherit; cursor: pointer; }
 .tripmap-legend { display: flex; flex-direction: column; }
 .mp-stop { display: flex; align-items: flex-start; gap: 11px; width: 100%; text-align: left; padding: 11px 16px; border-top: 1px solid var(--line-soft); background: none; }
 .mp-stop:hover, .mp-stop.active { background: var(--raised); }
+.mp-stop.clickable { cursor: pointer; }
 .mp-stop-n { width: 22px; height: 22px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); border: 1px solid var(--accent-line); font: 600 11px/1 var(--sans); display: grid; place-items: center; flex: none; margin-top: 1px; }
 .mp-stop.stay .mp-stop-n { background: var(--flag-soft); color: var(--flag); border-color: var(--flag-line); }
 .mp-stop.trip .mp-stop-n { background: #e7f1e9; color: #3f7d5a; border-color: #cfe3d4; }

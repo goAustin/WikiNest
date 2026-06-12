@@ -16,16 +16,20 @@ const MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
 export function RealMap({
   pins,
   active,
+  focus,
   onActive,
   onFail,
 }: {
   pins: TripMapPin[];
   active: number | null;
+  // A legend click bumps `k` so re-clicking the same stop re-centres the map.
+  focus: { i: number; k: number } | null;
   onActive: (i: number | null) => void;
   onFail: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const markerEls = useRef<HTMLDivElement[]>([]);
+  const mapRef = useRef<maplibregl.Map | null>(null);
 
   useEffect(() => {
     if (!box.current) return;
@@ -49,6 +53,7 @@ export function RealMap({
       fail(); // WebGL unavailable
       return;
     }
+    mapRef.current = map;
     map.on("load", () => {
       loaded = true;
     });
@@ -80,6 +85,7 @@ export function RealMap({
 
     return () => {
       map.remove();
+      mapRef.current = null;
       markerEls.current = [];
     };
     // Mount-once: a fence's pins are immutable once parsed.
@@ -91,6 +97,38 @@ export function RealMap({
   useEffect(() => {
     markerEls.current.forEach((el, i) => el.classList.toggle("active", active === i));
   }, [active]);
+
+  // Clicking a legend stop recentres the map on it. Zoom is sized to the nearest
+  // other stop so neighbours stay in frame; a tight cluster caps out (maxZoom) so
+  // a click never dives to street level, and a lone pin gets a sensible default.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !focus) return;
+    const p = pins[focus.i];
+    if (p?.lng == null || p?.lat == null) return;
+    const here: [number, number] = [p.lng, p.lat];
+    let nearest = Infinity, dLng = 0, dLat = 0;
+    pins.forEach((q, j) => {
+      if (j === focus.i || q.lng == null || q.lat == null) return;
+      const a = Math.abs(q.lng - p.lng!), b = Math.abs(q.lat - p.lat!);
+      // Correct longitude span by latitude so the "nearest" pick is geographic.
+      const d = Math.hypot(a * Math.cos((p.lat! * Math.PI) / 180), b);
+      if (d < nearest) { nearest = d; dLng = a; dLat = b; }
+    });
+    if (nearest === Infinity) {
+      map.flyTo({ center: here, zoom: 12, duration: 900 });
+      return;
+    }
+    // A box centred on the stop reaching just past its nearest neighbour → that
+    // neighbour stays visible while the clicked stop sits dead centre.
+    const pad = 1.4;
+    const cam = map.cameraForBounds(
+      [[p.lng - dLng * pad, p.lat - dLat * pad], [p.lng + dLng * pad, p.lat + dLat * pad]],
+      { maxZoom: 14 },
+    );
+    map.flyTo({ center: here, zoom: cam ? cam.zoom : 12, duration: 900 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus]);
 
   return <div ref={box} className="rm-map" />;
 }
