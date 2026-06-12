@@ -609,6 +609,7 @@ export function App() {
           loading={pageLoading}
           emptyTopic={emptyTopic}
           topicName={topics.active.name}
+          topicId={topicId}
           collections={collections}
           onCreateCollection={onCreateCollection}
           onSetMember={onSetMember}

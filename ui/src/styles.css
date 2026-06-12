@@ -247,6 +247,14 @@ button { font-family: inherit; cursor: pointer; }
 .src-rename-edit { display: inline-flex; align-items: center; gap: 6px; }
 .src-rename-edit .sec-input { width: 240px; }
 
+/* Export-to-Excel control on a plan page (mirrors the .src-rename chip) */
+.plan-export {
+  display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 500;
+  color: var(--ink-mute); background: none; border: 1px dashed var(--line-strong); border-radius: 20px;
+  padding: 3px 9px; cursor: pointer;
+}
+.plan-export:hover { color: var(--accent-ink); border-color: var(--accent-line); background: var(--accent-soft); }
+
 .page-title {
   font-family: var(--serif); font-weight: 500; font-size: 42px; line-height: 1.08;
   letter-spacing: -.02em; margin: 0 0 8px; color: var(--ink); text-wrap: balance;

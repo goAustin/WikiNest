@@ -203,6 +203,16 @@ export function artifactUrl(id: string, topic: string = DEFAULT_TOPIC): string {
   return `${API}/artifact?id=${encodeURIComponent(id)}&topic=${encodeURIComponent(topic)}`;
 }
 
+/** Render a plan to a styled .xlsx via the travel-planner builder; resolves with the
+ *  artifact id/name to download (through {@link artifactUrl}). */
+export function exportPlan(
+  spec: unknown,
+  filename: string,
+  topic: string = DEFAULT_TOPIC,
+): Promise<{ id: string; name: string }> {
+  return postJson("/export-plan", { spec, filename, topic });
+}
+
 /** The model-picker capability snapshot: providers (+ configured), models, default. */
 export function getProviders(): Promise<ProvidersResult> {
   return getJson("/providers");

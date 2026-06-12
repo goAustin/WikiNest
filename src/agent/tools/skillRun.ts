@@ -24,7 +24,7 @@ interface RunInput {
 
 /** The artifact's download id: an ASCII slug of the model's filename + a collision
  *  suffix, keeping the extension. The display name keeps the original (CJK etc.). */
-function artifactId(filename: string): string {
+export function artifactId(filename: string): string {
   const dot = filename.lastIndexOf(".");
   const ext = dot > 0 ? filename.slice(dot) : ".xlsx";
   const base =

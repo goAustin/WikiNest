@@ -8,7 +8,7 @@
 // is rebuilt by the ops themselves (and by undo here) so reads never see stale state.
 
 import type { Dirent } from "node:fs";
-import { mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, relative, sep } from "node:path";
 import type { AgentEvent } from "../agent/loop.js";
@@ -19,6 +19,9 @@ import { fileAnswer as fileAnswerOp } from "../ops/fileAnswer.js";
 import { geocodePlaces as geocodeOp } from "../ops/geocode.js";
 import { hasValidCoords } from "../ops/coords.js";
 import { renameSource as renameSourceOp } from "../ops/renameSource.js";
+import { loadSkills, type ArtifactRef } from "../skills/registry.js";
+import { runSkillScript } from "../skills/run.js";
+import { artifactId } from "../agent/tools/skillRun.js";
 import { KbIndex } from "../search/bm25.js";
 import { runQuery, CANNOT_CONFIRM_MESSAGE, NOT_INDEXED_MESSAGE } from "../search/query.js";
 import { rebuildIndex } from "../search/reindex.js";
@@ -270,6 +273,32 @@ export async function artifactFile(topicId: string, id: string): Promise<string 
   } catch {
     return null;
   }
+}
+
+/**
+ * Render a plan to a styled .xlsx by running the travel-planner skill's bundled
+ * builder (build_itinerary.py) on a caller-supplied spec, and return its download
+ * id/name (under the vault's artifacts/ dir, like a plan-turn artifact). The script
+ * name is fixed here — never caller-controlled — so this stays a purpose-scoped
+ * export, not a general skill-runner. Throws if the skill isn't installed or the
+ * builder fails (e.g. the Python venv is missing).
+ */
+export async function exportPlan(
+  topicId: string,
+  spec: Record<string, unknown>,
+  filename: string,
+  opts: { signal?: AbortSignal } = {},
+): Promise<ArtifactRef> {
+  const skill = (await loadSkills()).find((s) => s.name === "travel-planner");
+  if (!skill) throw new Error("The travel-planner skill is not installed.");
+  const scriptAbs = join(skill.dir, "scripts", "build_itinerary.py");
+
+  const name = filename.replace(/[/\\]/g, "").trim() || "plan.xlsx";
+  const id = artifactId(name);
+  const outDir = join(await ensureTopicVault(topicId), "artifacts");
+  await mkdir(outDir, { recursive: true });
+  await runSkillScript(scriptAbs, JSON.stringify(spec), join(outDir, id), opts.signal ?? new AbortController().signal);
+  return { id, name };
 }
 
 /** The new/updated wiki page worth navigating to after a mutation. */

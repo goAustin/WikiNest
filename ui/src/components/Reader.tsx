@@ -6,6 +6,7 @@ import { Ic, type Icon } from "./icons";
 import { TopicSwitcher, TOPIC_COLORS, type KnowledgeElementDraft, type Topic } from "./TopicSwitcher";
 import type { Collection, PageSummary, TopicType } from "../api/client";
 import { allPinsGeo, coordsOf, pinIsGeo, projectPins } from "../lib/geo";
+import { exportPlanToExcel } from "../lib/exportPlan";
 import { RealMap } from "./RealMap";
 import type { Block as BlockT, Ctx, InlineContent, PreviewEntry, TripMapData } from "../types";
 
@@ -1028,6 +1029,7 @@ export function Reader({
   loading,
   emptyTopic,
   topicName,
+  topicId,
   collections,
   onCreateCollection,
   onSetMember,
@@ -1041,6 +1043,8 @@ export function Reader({
   /** Active topic is a client-side workspace with no backend content yet. */
   emptyTopic?: boolean;
   topicName?: string;
+  /** Active topic id — scopes the plan-export artifact to this vault. */
+  topicId: string;
   collections: Collection[];
   onCreateCollection: (name: string) => Promise<Collection | null>;
   onSetMember: (id: string, path: string, op: "add" | "remove") => void;
@@ -1093,6 +1097,23 @@ export function Reader({
       <article className={"reader" + (page.kind === "plan" ? " kind-plan" : "")} key={page.path}>
         <div className="sheet-meta">
           <span className={"kind-tag " + kindClass}>{kindLabel(page.kind)}</span>
+          {page.kind === "plan" && (
+            <button
+              className="plan-export"
+              title="Download this plan's day-by-day tables as an Excel workbook"
+              onClick={async () => {
+                try {
+                  if (!(await exportPlanToExcel(page, blocks, topicId))) {
+                    alert("This plan has no day tables to export yet.");
+                  }
+                } catch (e) {
+                  alert(`Couldn't export to Excel: ${(e as Error).message}`);
+                }
+              }}
+            >
+              <Ic.download size={12} /> Export to Excel
+            </button>
+          )}
           {coords && (
             <span className="coords-chip" title="Stored coordinates — written at ingest, used to place this page on trip maps">
               <Ic.pin size={11} /> {coords.lat}, {coords.lng}

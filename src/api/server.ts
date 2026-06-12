@@ -234,6 +234,25 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     return send(res, 200, await core.renameSource(topicOf(body.topic), p, name));
   }
 
+  // Render a plan to a styled .xlsx via the travel-planner builder. The client sends
+  // the builder spec it derived from the open plan page; the script run here is fixed
+  // (not client-chosen), so this is a scoped export, not a general skill-runner. The
+  // produced file is fetched back through /api/artifact.
+  if (method === "POST" && path === "/api/export-plan") {
+    const body = await readJson(req);
+    const spec = body.spec;
+    if (!spec || typeof spec !== "object" || Array.isArray(spec)) {
+      return send(res, 400, { error: "spec must be a JSON object" });
+    }
+    const filename = str(body.filename) ?? "plan.xlsx";
+    const controller = new AbortController();
+    res.on("close", () => controller.abort());
+    const artifact = await core.exportPlan(topicOf(body.topic), spec as Record<string, unknown>, filename, {
+      signal: controller.signal,
+    });
+    return send(res, 200, artifact);
+  }
+
   // Stage uploaded file bytes (drag/drop or picker) to a temp path, then the client
   // feeds that path to /api/ingest. Filename rides in ?name=; body is the raw bytes.
   if (method === "POST" && path === "/api/upload") {
