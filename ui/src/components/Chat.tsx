@@ -29,6 +29,15 @@ export function AskBar({ onAsk, hidden, busy }: { onAsk: (q: string) => void; hi
   );
 }
 
+// Plan-shaped phrasing: an explicit itinerary ask, or "plan" near trip vocabulary.
+// Drives the non-blocking nudge below the input — mode stays an explicit toggle
+// (the Phase 6 never-infer decision), this only suggests flipping it. Deliberately
+// conservative: a nudge that fires wrongly trains the user to ignore it.
+const looksLikePlan = (t: string): boolean =>
+  /\bitinerar/i.test(t) ||
+  t.includes("行程") ||
+  (/\bplan(ning)?\b/i.test(t) && /\b(trip|days?|travel|visit|weekend)\b/i.test(t));
+
 // ---- chat pane ----
 export function ChatPane({
   open,
@@ -283,6 +292,14 @@ export function ChatPane({
           >
             <Ic.book size={13} /> Plan a trip
           </button>
+          {/* Plan-shaped message typed with the toggle off → suggest arming it (a plain
+              query turn gets no maps, day tables, or skill files). Click = arm, nothing
+              auto-switches; ignoring it sends the message as a normal question. */}
+          {!planMode && activeToolCapable && looksLikePlan(v) && (
+            <button className="plan-nudge" onClick={() => setPlanMode(true)}>
+              Looks like a trip plan — switch on <strong>Plan a trip</strong>?
+            </button>
+          )}
         </div>
         <div className="chat-input">
           <input
