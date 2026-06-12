@@ -186,6 +186,11 @@ OUTPUT FORMAT (markdown; the app renders it specially — keep to these conventi
   the trip needs (e.g. \`| Time | Plan | Notes |\` or \`| Date | Place | Stay |\`).
   Name places as \`[[wikilinks]]\` when the wiki has a page for them; put citations
   in the Notes cell.
+- EXECUTABILITY: every row must be actionable as written. A stop the wiki has no
+  page for is a decision the traveler makes on the day — say so in the row itself
+  (e.g. "pick a venue on the day — see Gap"), include the wiki's choosing heuristic
+  if it gives one, and pair it with a Gap callout naming the source to ingest. An
+  unspecified stop must never read as confidently as a pinned one.
 - Callouts, as blockquotes with these exact English keywords (the renderer parses
   them; the text after the keyword follows the user's language):
   - \`> **Tip:** …\` — food recommendations and don't-miss notes. Use sparingly
