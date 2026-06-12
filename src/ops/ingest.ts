@@ -8,7 +8,7 @@
 // (llm-wiki.md attachment convention) and are linked inline.
 
 import { copyFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { basename, extname, join, resolve } from "node:path";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { convertToMarkdown, extractPdf } from "../ingest/convert.js";
 import { imageMediaType, ocrImage } from "../ingest/ocrImage.js";
 import { assertModelCan, assertModelConfigured } from "../model/validate.js";
@@ -24,8 +24,9 @@ import { ingestSystemPrompt } from "./prompts.js";
 import { runOperation, type OperationResult } from "./runOperation.js";
 
 export interface IngestArgs {
-  /** Local path to a `.md`/`.txt` file, or an http(s) URL. */
-  source: string;
+  /** One or more local paths (`.md`/`.txt`/etc.) or http(s) URLs. A multi-element array
+   *  means "one logical source split across N files" — the agent sees all parts together. */
+  sources: string[];
   workspaceRoot?: string;
   onEvent?: (event: AgentEvent) => void;
   signal: AbortSignal;
@@ -33,8 +34,8 @@ export interface IngestArgs {
 }
 
 export interface IngestResult extends OperationResult {
-  /** The `raw/` path the source was captured to (relative to the workspace). */
-  rawPath: string;
+  /** The `raw/` paths the source was captured to, in the same order as `sources`. */
+  rawPaths: string[];
 }
 
 function isUrl(s: string): boolean {
@@ -74,12 +75,18 @@ function classifySource(source: string): Route {
  * also extract image assets under `raw/assets/<slug>/`. Returns the raw path, the assets
  * path (if any, for atomic cleanup), and the markdown text. Self-cleaning: on any failure
  * it removes its own partial outputs so a failed capture leaves nothing behind.
+ *
+ * `disambiguate: true` (the multi-file batch path) auto-suffixes with `-2`, `-3`, … if
+ * the computed `raw/<slug>.md` (or matching `assets/<slug>/`) would collide with a
+ * path that already exists in the workspace. The default (single-source) still throws
+ * on collision — `raw/` is immutable, re-ingesting the same name is a user error.
  */
 async function captureSource(
   root: string,
   source: string,
   model: string | undefined,
   signal: AbortSignal,
+  opts: { disambiguate?: boolean } = {},
 ): Promise<{ rawRel: string; assetsRel?: string; text: string }> {
   await mkdir(join(root, "raw"), { recursive: true });
   const route = classifySource(source);
@@ -98,13 +105,31 @@ async function captureSource(
     filename = `${slug}.md`;
   }
 
-  const rawRel = join("raw", filename);
-  if (await exists(join(root, rawRel))) {
-    throw new Error(`A source already exists at ${rawRel}; raw/ is immutable. Remove it first to re-ingest.`);
-  }
-  const assetsRel = slug && (route === "pdf" || route === "image") ? join("raw", "assets", slug) : undefined;
-  if (assetsRel && (await exists(join(root, assetsRel)))) {
-    throw new Error(`An assets folder already exists at ${assetsRel}; remove it first to re-ingest.`);
+  let rawRel = join("raw", filename);
+  let assetsRel = slug && (route === "pdf" || route === "image") ? join("raw", "assets", slug) : undefined;
+
+  if (opts.disambiguate) {
+    // Find the next free (raw, assets) pair; suffix both atomically so a PDF/image
+    // second-source gets its own assets dir, not the first one's.
+    let i = 2;
+    while (await exists(join(root, rawRel)) || (assetsRel && await exists(join(root, assetsRel)))) {
+      const dir = dirname(rawRel);
+      const base = basename(rawRel, ".md");
+      rawRel = join(dir, `${base}-${i}.md`);
+      if (assetsRel) {
+        const adir = dirname(assetsRel);
+        const abase = basename(assetsRel);
+        assetsRel = join(adir, `${abase}-${i}`);
+      }
+      i++;
+    }
+  } else {
+    if (await exists(join(root, rawRel))) {
+      throw new Error(`A source already exists at ${rawRel}; raw/ is immutable. Remove it first to re-ingest.`);
+    }
+    if (assetsRel && (await exists(join(root, assetsRel)))) {
+      throw new Error(`An assets folder already exists at ${assetsRel}; remove it first to re-ingest.`);
+    }
   }
 
   try {
@@ -119,7 +144,9 @@ async function captureSource(
         break;
       case "pdf": {
         // Lossless embedded images + text, interleaved; images written under assetsRel.
-        text = await extractPdf(resolve(source), join(root, assetsRel!), `assets/${slug}`, { signal });
+        // The slug here is the disambiguated one — assets stay co-located with the raw md.
+        const liveSlug = basename(assetsRel ?? "");
+        text = await extractPdf(resolve(source), join(root, assetsRel!), `assets/${liveSlug}`, { signal });
         break;
       }
       case "image": {
@@ -131,7 +158,7 @@ async function captureSource(
         const imgName = basename(source);
         await mkdir(join(root, assetsRel!), { recursive: true });
         await copyFile(resolve(source), join(root, assetsRel!, imgName));
-        text = `![](assets/${slug}/${imgName})\n\n${ocr}`;
+        text = `![](assets/${basename(assetsRel!)}/${imgName})\n\n${ocr}`;
         break;
       }
       default:
@@ -151,28 +178,41 @@ async function captureSource(
 }
 
 /**
- * Ingest `source` into the wiki as one atomic, reversible operation. The captured
- * `raw/` file is part of that atomicity: it lands in the ingest commit on success, or
- * is removed on rollback / no-op so a failed ingest leaves nothing behind.
+ * Ingest one or more sources into the wiki as a single atomic, reversible operation.
+ * A multi-source batch is ONE logical source (e.g. a long screenshot split across N
+ * images) — the agent sees the parts labeled and told to integrate them together.
+ * All captured `raw/` files (and any `raw/assets/` dirs) are part of that atomicity:
+ * they land in the commit on success, or are removed on rollback / no-op so a failed
+ * ingest leaves nothing behind.
  */
 export async function ingest(args: IngestArgs): Promise<IngestResult> {
   const root = args.workspaceRoot ?? workspaceRoot();
   const repo = await ensureRepo(root);
 
-  const { rawRel, assetsRel, text } = await captureSource(root, args.source, args.model, args.signal);
+  if (args.sources.length === 0) {
+    throw new Error("ingest: at least one source is required");
+  }
 
-  // Remove the captured source (and any extracted image assets) — used on rollback / no-op
-  // / unexpected throw to keep ingest atomic, leaving nothing behind.
+  // Capture each source. Sequential, not parallel: captureSource may write the
+  // assets/ dir for PDFs/images, and the disambiguation logic needs each prior
+  // capture's path to be visible. Cost is dominated by the model pass afterward.
+  const disambiguate = args.sources.length > 1;
+  const captured: { rawRel: string; assetsRel?: string; text: string }[] = [];
+  for (const source of args.sources) {
+    captured.push(await captureSource(root, source, args.model, args.signal, { disambiguate }));
+  }
+
+  // Drop ALL captured outputs on rollback / no-op / unexpected throw — keeping
+  // ingest atomic so a partial batch never leaves a half-written `raw/`.
   const dropCapture = async (): Promise<void> => {
-    await rm(join(root, rawRel), { force: true });
-    if (assetsRel) await rm(join(root, assetsRel), { recursive: true, force: true });
+    for (const c of captured) {
+      await rm(join(root, c.rawRel), { force: true });
+      if (c.assetsRel) await rm(join(root, c.assetsRel), { recursive: true, force: true });
+    }
   };
 
   const ctx: ToolContext = { root, fileState: new FileState(), writesAllowed: true };
-  const seed = userText(
-    `A new source has been saved to \`${rawRel}\`. Ingest it into the wiki, following your workflow.\n\n` +
-      `--- SOURCE (${rawRel}) ---\n${text}\n--- END SOURCE ---`,
-  );
+  const seed = userText(buildSeedMessage(captured));
 
   let result: OperationResult;
   try {
@@ -181,9 +221,7 @@ export async function ingest(args: IngestArgs): Promise<IngestResult> {
       ctx,
       systemPrompt: ingestSystemPrompt({ types: (await readSchema(root)).types }),
       seedMessages: [seed],
-      commitMessage: (written) =>
-        `ingest: ${basename(rawRel, extname(rawRel))}\n\n` +
-        [rawRel, ...written].map((p) => `- ${p}`).join("\n"),
+      commitMessage: (written) => buildCommitMessage(captured, written),
       onEvent: args.onEvent,
       signal: args.signal,
       model: args.model,
@@ -197,5 +235,38 @@ export async function ingest(args: IngestArgs): Promise<IngestResult> {
   // If nothing was committed (rollback or no-op), don't leave the source behind.
   if (!result.committed) await dropCapture();
 
-  return { ...result, rawPath: rawRel };
+  return { ...result, rawPaths: captured.map((c) => c.rawRel) };
+}
+
+/** Build the user message that seeds the ingest agent — single vs N sources label themselves. */
+function buildSeedMessage(captured: { rawRel: string; text: string }[]): string {
+  if (captured.length === 1) {
+    const c = captured[0];
+    return (
+      `A new source has been saved to \`${c.rawRel}\`. Ingest it into the wiki, following your workflow.\n\n` +
+      `--- SOURCE (${c.rawRel}) ---\n${c.text}\n--- END SOURCE ---`
+    );
+  }
+  const list = captured.map((c) => `- \`${c.rawRel}\``).join("\n");
+  const body = captured
+    .map((c, i) => `--- SOURCE (${i + 1} of ${captured.length}: ${c.rawRel}) ---\n${c.text}`)
+    .join("\n\n");
+  return (
+    `${captured.length} files for ONE source have been saved to \`raw/\`:\n${list}\n\n` +
+    `These parts are a single logical source (e.g. a long screenshot captured in pieces). ` +
+    `Treat them as one source — read every part before integrating.\n\n` +
+    `${body}\n--- END SOURCE ---`
+  );
+}
+
+/** Commit subject + touched-file list, multi-source aware. */
+function buildCommitMessage(captured: { rawRel: string }[], written: string[]): string {
+  const subject =
+    captured.length === 1
+      ? `ingest: ${basename(captured[0].rawRel, extname(captured[0].rawRel))}`
+      : `ingest: ${captured.length} sources`;
+  return (
+    `${subject}\n\n` +
+    [...captured.map((c) => c.rawRel), ...written].map((p) => `- ${p}`).join("\n")
+  );
 }

@@ -1,16 +1,24 @@
 /* Ingest modal (wired to the real ingest op), history/undo modal, and toast. */
 import { useState, useEffect, useRef } from "react";
 import { Ic } from "./icons";
-import { uploadFile } from "../api/client";
+import { uploadFiles } from "../api/client";
 import type { IngestResultDto } from "../api/client";
 import type { HistEntry, Model, Provider } from "../types";
 
+/** Compact human-readable file size for the queue list. */
+function fmtSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
 // ---- Ingest: source -> integrate -> touched pages ----
-// Three ways in, all funnelling to the core's ingest (URL or local PATH): paste/drop a
-// URL, type a local path, or drop/choose a FILE. Since the browser can't expose a file's
-// path, dropped/picked file bytes are uploaded to a server-side temp path first
-// (api.uploadFile -> POST /api/upload), then that path is ingested. The core converts
-// rich formats (PDF, Office docs, images, audio, HTML, CSV, …) via markitdown.
+// Two ways in, mutually exclusive: drop/choose one or more FILES (a queue; the agent
+// sees the batch as one logical source — useful for a long screenshot split across
+// pieces), OR type a URL/local path. Dropped/picked file bytes are uploaded to a
+// server-side temp path first (api.uploadFiles -> parallel POST /api/upload), then
+// the returned paths are ingested as a batch. The core converts rich formats (PDF,
+// Office docs, images, audio, HTML, CSV, …) via markitdown / PyMuPDF / vision OCR.
 export function IngestModal({
   onClose,
   runIngest,
@@ -24,7 +32,7 @@ export function IngestModal({
 }: {
   onClose: () => void;
   runIngest: (
-    source: string,
+    sources: string[],
     opts?: { signal?: AbortSignal; onEvent?: (event: unknown) => void },
   ) => Promise<IngestResultDto>;
   nav: (path: string) => void;
@@ -43,6 +51,9 @@ export function IngestModal({
   const [phase, setPhase] = useState<"drop" | "working" | "done" | "error">("drop");
   const [hot, setHot] = useState(false);
   const [src, setSrc] = useState("");
+  /** Files queued for batch ingest. Cleared on close; preserved across cancel/error
+   *  so the user can retry without re-picking. */
+  const [files, setFiles] = useState<File[]>([]);
   const [result, setResult] = useState<IngestResultDto | null>(null);
   const [err, setErr] = useState("");
   const [step, setStep] = useState(0);
@@ -76,9 +87,10 @@ export function IngestModal({
     });
   };
 
-  // Run ingest for a path/URL with the active controller; apply the result unless cancelled.
-  const runWith = async (source: string, controller: AbortController) => {
-    const r = await runIngest(source, { signal: controller.signal, onEvent: onAgentEvent });
+  // Run ingest for one or more source paths with the active controller; apply the
+  // result unless cancelled.
+  const runWith = async (sources: string[], controller: AbortController) => {
+    const r = await runIngest(sources, { signal: controller.signal, onEvent: onAgentEvent });
     if (controller.signal.aborted) return; // cancelled — already left the working phase
     if (!r.committed) {
       setErr(`Nothing was committed (${r.terminal}) — the wiki is unchanged.`);
@@ -89,16 +101,20 @@ export function IngestModal({
     setPhase("done");
   };
 
+  // Ingest a single URL or local path (the text-input path). One-element batch.
+  // Also clears any queued files — the two input modes are mutually exclusive, and
+  // a stray drag-and-drop of a URL while the queue is loaded shouldn't fire both.
   const begin = async (source: string) => {
     const s = source.trim();
     if (!s) return;
+    setFiles([]);
     const controller = new AbortController();
     ctrl.current = controller;
     setSrc(s);
     setStep(0);
     setPhase("working");
     try {
-      await runWith(s, controller);
+      await runWith([s], controller);
     } catch (e) {
       if (controller.signal.aborted) return; // user cancelled — not an error
       setErr((e as Error).message || String(e));
@@ -106,16 +122,21 @@ export function IngestModal({
     }
   };
 
-  // Upload a dropped/chosen file's bytes, then ingest the returned server path.
-  const beginFile = async (file: File) => {
+  // Upload the queued files in parallel, then ingest the returned server paths as
+  // one batched source. The abort signal cascades through both the uploads and the
+  // subsequent ingest — cancelling mid-upload leaves the server no files to ingest.
+  const beginFiles = async (queue: File[]) => {
+    if (queue.length === 0) return;
     const controller = new AbortController();
     ctrl.current = controller;
-    setSrc(file.name);
+    // Display the first file name in the working header; the "+N more" suffix
+    // shows when the batch is larger.
+    setSrc(queue[0].name);
     setStep(0);
     setPhase("working");
     try {
-      const { path } = await uploadFile(file, controller.signal);
-      await runWith(path, controller);
+      const paths = await uploadFiles(queue, controller.signal);
+      await runWith(paths, controller);
     } catch (e) {
       if (controller.signal.aborted) return; // user cancelled — not an error
       setErr((e as Error).message || String(e));
@@ -125,6 +146,8 @@ export function IngestModal({
 
   // Cancel the in-flight op: aborts the request, which the server turns into an atomic
   // rollback (no commit, raw/ removed). Returns to the drop screen so the user can retry.
+  // The file queue is preserved across cancel — re-picking after a mid-batch abort is
+  // tedious, and a re-click of "Ingest" should be a single action.
   const cancel = () => {
     ctrl.current?.abort();
     setStep(0);
@@ -132,13 +155,37 @@ export function IngestModal({
     setPhase("drop");
   };
 
+  // Append files to the queue (deduped by name+size+lastModified — re-drops of the
+  // same file don't bloat the list). URL drops and typed text clear the queue: one
+  // source per ingest, picked at ingest-time.
+  const addFiles = (incoming: File[]) => {
+    if (incoming.length === 0) return;
+    setSrc("");
+    setFiles((prev) => {
+      const seen = new Set(prev.map((f) => `${f.name}|${f.size}|${f.lastModified}`));
+      const next = [...prev];
+      for (const f of incoming) {
+        const key = `${f.name}|${f.size}|${f.lastModified}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        next.push(f);
+      }
+      return next;
+    });
+  };
+
+  const removeFile = (i: number) => setFiles((prev) => prev.filter((_, j) => j !== i));
+
   const onDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setHot(false);
-    // A dragged OS file arrives as bytes (no path) → upload it; a dragged link/URL
-    // arrives as text → ingest it directly.
-    const file = e.dataTransfer.files?.[0];
-    if (file) { void beginFile(file); return; }
+    // Drag-and-drop of OS files → append to the queue (a drop of N files builds a
+    // batched source). A dragged link/URL → ingest it directly.
+    const dropped = e.dataTransfer.files;
+    if (dropped && dropped.length > 0) {
+      addFiles(Array.from(dropped));
+      return;
+    }
     const uri = e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain");
     if (uri) begin(uri);
   };
@@ -151,7 +198,7 @@ export function IngestModal({
           <div>
             <div className="modal-title">Add a source</div>
             <div className="modal-sub">
-              {phase === "done" ? "Integrated — one undoable change." : "Give a URL or local file path; the wiki reads it and updates affected pages."}
+              {phase === "done" ? "Integrated — one undoable change." : "Drop one or more files, or paste a URL / local path. The wiki reads it and updates affected pages."}
             </div>
           </div>
           <button className="icon-btn modal-x" onClick={onClose}><Ic.x size={17} /></button>
@@ -168,31 +215,66 @@ export function IngestModal({
                 role="button"
               >
                 <div className="dz-ic"><Ic.upload /></div>
-                <div className="dz-title">Drop a file or URL, or click to choose a file</div>
-                <div className="dz-sub">PDF, Office docs, images, <span style={{ fontFamily: "var(--mono)" }}>.md</span>, and more — or an http(s) URL · processed locally</div>
+                <div className="dz-title">{files.length > 0 ? `Add more, or click to choose` : `Drop files, or click to choose`}</div>
+                <div className="dz-sub">PDF, Office docs, images, <span style={{ fontFamily: "var(--mono)" }}>.md</span>, and more · drop several to batch as one source · processed locally</div>
               </div>
               <input
                 ref={fileInput}
                 type="file"
+                multiple
                 hidden
                 onChange={(e) => {
-                  const f = e.target.files?.[0];
+                  const list = e.target.files;
                   e.target.value = ""; // allow re-choosing the same file
-                  if (f) void beginFile(f);
+                  if (list && list.length > 0) addFiles(Array.from(list));
                 }}
               />
-              <div className="chat-input" style={{ marginTop: 14 }}>
-                <input
-                  value={src}
-                  placeholder="https://…  or  /path/to/report.pdf"
-                  spellCheck={false}
-                  onChange={(e) => setSrc(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && begin(src)}
-                />
-                <button className="ask-send" disabled={!src.trim()} onClick={() => begin(src)} style={{ width: 32, height: 32 }}>
-                  <Ic.arrow size={16} />
-                </button>
-              </div>
+              {files.length > 0 ? (
+                <>
+                  <div className="file-queue">
+                    <div className="fq-head">
+                      Queued · {files.length} {files.length === 1 ? "file" : "files"}
+                    </div>
+                    {files.map((f, i) => (
+                      <div key={i} className="fq-item">
+                        <Ic.file size={13} style={{ color: "var(--ink-faint)", flex: "none" }} />
+                        <span className="fq-name" title={f.name}>{f.name}</span>
+                        <span className="fq-size">{fmtSize(f.size)}</span>
+                        <button
+                          className="fq-rm"
+                          type="button"
+                          aria-label={`Remove ${f.name}`}
+                          title="Remove from queue"
+                          onClick={() => removeFile(i)}
+                        >
+                          <Ic.x size={12} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="modal-foot">
+                    <button className="btn" onClick={() => setFiles([])} disabled={files.length === 0}>
+                      Clear
+                    </button>
+                    <button className="btn primary" onClick={() => void beginFiles(files)}>
+                      Ingest {files.length} {files.length === 1 ? "file" : "files"}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="chat-input" style={{ marginTop: 14 }}>
+                  <input
+                    value={src}
+                    placeholder="https://…  or  /path/to/report.pdf"
+                    spellCheck={false}
+                    onChange={(e) => setSrc(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && begin(src)}
+                  />
+                  <button className="ask-send" disabled={!src.trim()} onClick={() => begin(src)} style={{ width: 32, height: 32 }}>
+                    <Ic.arrow size={16} />
+                  </button>
+                </div>
+              )}
 
               {/* Importer's model selector — the curated OpenAI/MiniMax subset
                   (registry `ingest:true`), plus the always-available current chat model. */}
@@ -245,9 +327,14 @@ export function IngestModal({
           {phase === "working" && (
             <div>
               <div className="ingest-row">
-                <div className="ingest-file">SRC</div>
+                <div className="ingest-file">{files.length > 1 ? `${files.length}×` : "SRC"}</div>
                 <div>
-                  <div className="ingest-name" style={{ wordBreak: "break-all" }}>{src || "source"}</div>
+                  <div className="ingest-name" style={{ wordBreak: "break-all" }}>
+                    {src || "source"}
+                    {files.length > 1 && (
+                      <span className="ingest-more"> +{files.length - 1} more</span>
+                    )}
+                  </div>
                   <div className="ingest-meta">working · {elapsed}s</div>
                 </div>
               </div>
@@ -284,7 +371,17 @@ export function IngestModal({
                   );
                 })}
               </div>
-              {result.rawPath && (
+              {(result.rawPaths?.length ?? 0) > 1 ? (
+                <div className="raw-list">
+                  {result.rawPaths!.map((rp, i) => (
+                    <button key={i} className="raw-captured" onClick={() => { nav(rp); onClose(); }}>
+                      <Ic.file size={13} />
+                      <span>Source captured to <span className="raw-path">{rp}</span></span>
+                      <Ic.chevR style={{ marginLeft: "auto", color: "var(--ink-faint)" }} />
+                    </button>
+                  ))}
+                </div>
+              ) : result.rawPath && (
                 <button className="raw-captured" onClick={() => { nav(result.rawPath!); onClose(); }}>
                   <Ic.file size={13} />
                   <span>Source captured to <span className="raw-path">{result.rawPath}</span></span>

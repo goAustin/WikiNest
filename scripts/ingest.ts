@@ -61,7 +61,7 @@ async function main(): Promise<void> {
 
   try {
     const result = await ingest({
-      source: cli.source,
+      sources: [cli.source],
       onEvent: renderEvent,
       signal: controller.signal,
       model: cli.model,

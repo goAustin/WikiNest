@@ -108,8 +108,11 @@ export interface MutationResult {
 }
 
 export interface IngestResultDto extends MutationResult {
-  /** The raw/ path the source was captured to (present even on rollback report). */
+  /** The raw/ path the (first) source was captured to. Present even on rollback report. */
   rawPath?: string;
+  /** All raw/ paths the source was captured to — one per file in a multi-file batch
+   *  (Phase: Importer batch). Singular ingests omit this; read `rawPath` for them. */
+  rawPaths?: string[];
 }
 
 /** Result of renaming a `raw/` source (one undoable commit; content untouched). */

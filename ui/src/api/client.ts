@@ -60,6 +60,8 @@ export interface MutationResult {
 }
 export interface IngestResultDto extends MutationResult {
   rawPath?: string;
+  /** Multi-file batch: one path per file. Absent for single-file ingests. */
+  rawPaths?: string[];
 }
 export interface UploadResult {
   path: string;
@@ -265,12 +267,30 @@ export async function uploadFile(file: File, signal?: AbortSignal): Promise<Uplo
   return res.json() as Promise<UploadResult>;
 }
 
-/** Ingest a source (local path or http(s) URL). `onEvent` receives agent-loop events. */
+/**
+ * Stage multiple files in parallel (one `/api/upload` request each) for a batched
+ * ingest. Returns the server-side temp paths in the same order as `files`. A
+ * shared `signal` aborts the in-flight uploads (and the ingest that follows),
+ * mirroring the single-file path.
+ */
+export async function uploadFiles(files: File[], signal?: AbortSignal): Promise<string[]> {
+  return Promise.all(files.map((f) => uploadFile(f, signal).then((r) => r.path)));
+}
+
+/**
+ * Ingest one or more sources (local paths or http(s) URLs) as one logical source.
+ * A multi-element array treats the parts as a single source (e.g. a long screenshot
+ * captured in pieces) — the agent integrates them together. `onEvent` receives
+ * agent-loop events.
+ */
 export function ingest(
-  source: string,
+  source: string | string[],
   opts: { model?: string; topic?: string; onEvent?: (event: unknown) => void; signal?: AbortSignal } = {},
 ): Promise<IngestResultDto> {
-  return postSse("/ingest", { source, model: opts.model, topic: opts.topic ?? DEFAULT_TOPIC }, (e) => {
+  const body = Array.isArray(source)
+    ? { sources: source, model: opts.model, topic: opts.topic ?? DEFAULT_TOPIC }
+    : { source, model: opts.model, topic: opts.topic ?? DEFAULT_TOPIC };
+  return postSse("/ingest", body, (e) => {
     if (e.kind === "event") opts.onEvent?.(e.event);
   }, opts.signal) as Promise<IngestResultDto>;
 }

@@ -330,16 +330,22 @@ export interface IngestOpts {
   model?: string;
 }
 
-/** Ingest a local `.md`/`.txt` path or http(s) URL as one reversible operation. */
-export async function ingest(topicId: string, source: string, opts: IngestOpts): Promise<IngestResultDto> {
+/**
+ * Ingest one or more local paths or http(s) URLs as one reversible operation. A
+ * multi-element array is one logical source split across N files (e.g. a long
+ * screenshot captured in parts); the agent sees them together and integrates
+ * them as a single source.
+ */
+export async function ingest(topicId: string, sources: string[], opts: IngestOpts): Promise<IngestResultDto> {
   const workspaceRoot = await ensureTopicVault(topicId);
-  const r = await ingestOp({ source, workspaceRoot, onEvent: opts.onEvent, signal: opts.signal, model: opts.model });
+  const r = await ingestOp({ sources, workspaceRoot, onEvent: opts.onEvent, signal: opts.signal, model: opts.model });
   return {
     committed: r.committed,
     oid: r.oid,
     touched: r.touched,
     terminal: r.terminal,
-    rawPath: r.rawPath,
+    rawPath: r.rawPaths[0],
+    rawPaths: r.rawPaths,
     page: primaryPage(r.touched),
   };
 }

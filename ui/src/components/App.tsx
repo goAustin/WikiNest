@@ -436,10 +436,10 @@ export function App() {
   // ---- ingest ----
   const runIngest = useCallback(
     async (
-      source: string,
+      sources: string[],
       opts?: { signal?: AbortSignal; onEvent?: (event: unknown) => void },
     ): Promise<api.IngestResultDto> => {
-      const result = await api.ingest(source, {
+      const result = await api.ingest(sources, {
         // No dedicated importer model selected (no OpenAI/MiniMax key) ⇒ use the chat model.
         model: ingestModel || activeModel,
         topic: topicId,
@@ -628,6 +628,7 @@ export function App() {
         onGeocode={geocodeTurn}
         collections={collections}
         onSetMember={onSetMember}
+        topicId={topicId}
         nav={nav}
         ctx={ctx}
         onClose={() => setChatOpen(false)}

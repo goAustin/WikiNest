@@ -344,12 +344,23 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const { emit, close } = openSse(res);
     try {
       if (path === "/api/ingest") {
-        const source = str(body.source);
-        if (!source) {
-          emit({ kind: "error", message: "missing source" });
-          return close();
+        // Accept either a single `source` (back-compat) or `sources: string[]` for a
+        // multi-file batch ingested as one logical source.
+        let sources: string[];
+        if (Array.isArray(body.sources)) {
+          sources = (body.sources as unknown[]).map((s) => str(s)).filter((s): s is string => !!s);
+        } else {
+          sources = [];
         }
-        const result = await core.ingest(topicOf(body.topic), source, {
+        if (sources.length === 0) {
+          const single = str(body.source);
+          if (!single) {
+            emit({ kind: "error", message: "missing source" });
+            return close();
+          }
+          sources = [single];
+        }
+        const result = await core.ingest(topicOf(body.topic), sources, {
           signal: controller.signal,
           model: str(body.model),
           onEvent: (event) => emit({ kind: "event", event }),

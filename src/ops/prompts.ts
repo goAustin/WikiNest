@@ -108,7 +108,9 @@ to \`raw/\` and its text is included in the user message. Fold it into the wiki.
 ${preamble(wikiDir, types)}
 
 Ingest workflow (follow in order):
-1. Read \`${wikiDir}/index.md\` to orient.
+1. Read \`${wikiDir}/index.md\` to orient. The source may arrive as multiple files
+   (e.g. a long screenshot captured in pieces) — when it does, treat them as ONE
+   source: read every part before integrating, and write a single Summary.
 2. Write a concise **Summary page** for this source in \`${wikiDir}/\` (one per source).
 3. Create or update the knowledge pages the source touches — typed per the categorize
    rules above — wiring wikilinks in both directions. Read any existing page before
