@@ -87,6 +87,9 @@ export class OpenAICompatibleProvider implements ModelProvider {
       rejectFinal = reject;
     });
     const label = this.label;
+    // MiniMax M3 interleaves its reasoning into the content stream inside
+    // <think>…</think> tags. Strip them so the chat shows only the answer.
+    const stripThink = /minimax/i.test(model);
 
     async function* events(): AsyncGenerator<ModelEvent> {
       try {
@@ -96,7 +99,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
           throw new Error(`${label} request failed (${res.status} ${res.statusText})${detail ? `: ${detail}` : ""}`);
         }
 
-        const acc = new ResponseAccumulator();
+        const acc = new ResponseAccumulator(stripThink);
         for await (const data of sseData(res.body)) {
           if (data === "[DONE]") break;
           let chunk: ChatChunk;
@@ -107,6 +110,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
           }
           for (const ev of acc.ingest(chunk)) yield ev;
         }
+        for (const ev of acc.flush()) yield ev; // emit any trailing held-back text
 
         const response = acc.finish();
         settleFinal(response);
@@ -145,6 +149,13 @@ class ResponseAccumulator {
   private usage = { inputTokens: 0, outputTokens: 0 };
   // tool calls arrive as fragments keyed by `index`; we assemble id/name/args.
   private readonly toolsByIndex = new Map<number, { id: string; name: string; args: string; started: boolean }>();
+  // <think> stripping state (only used when stripThink is set): whether we're
+  // currently inside a think block, and a tail held back in case a tag spans
+  // two content deltas (e.g. "<thi" + "nk>").
+  private inThink = false;
+  private holdback = "";
+
+  constructor(private readonly stripThink = false) {}
 
   *ingest(chunk: ChatChunk): Generator<ModelEvent> {
     if (chunk.usage) {
@@ -161,8 +172,11 @@ class ResponseAccumulator {
     if (!delta) return;
 
     if (typeof delta.content === "string" && delta.content.length > 0) {
-      this.text += delta.content;
-      yield { type: "text_delta", text: delta.content };
+      const visible = this.stripThink ? this.filterThink(delta.content) : delta.content;
+      if (visible.length > 0) {
+        this.text += visible;
+        yield { type: "text_delta", text: visible };
+      }
     }
 
     for (const tc of delta.tool_calls ?? []) {
@@ -183,6 +197,50 @@ class ResponseAccumulator {
     }
   }
 
+  /**
+   * Strip <think>…</think> reasoning from a content delta, returning only the
+   * visible (answer) text. Stateful across deltas: a tag split over two chunks
+   * is buffered in `holdback` until the next delta completes (or doesn't) it.
+   */
+  private filterThink(content: string): string {
+    let buf = this.holdback + content;
+    let out = "";
+    for (;;) {
+      if (this.inThink) {
+        const close = buf.indexOf("</think>");
+        if (close === -1) {
+          // still thinking; hold a tail that might be a partial "</think>".
+          this.holdback = partialTail(buf, "</think>");
+          return out;
+        }
+        buf = buf.slice(close + "</think>".length);
+        this.inThink = false;
+      } else {
+        const open = buf.indexOf("<think>");
+        if (open === -1) {
+          // hold a tail that might be a partial "<think>"; emit the rest.
+          const tail = partialTail(buf, "<think>");
+          out += buf.slice(0, buf.length - tail.length);
+          this.holdback = tail;
+          return out;
+        }
+        out += buf.slice(0, open);
+        buf = buf.slice(open + "<think>".length);
+        this.inThink = true;
+      }
+    }
+  }
+
+  /** Flush any held-back tail at end-of-stream (real trailing text, not a tag). */
+  *flush(): Generator<ModelEvent> {
+    if (!this.inThink && this.holdback.length > 0) {
+      const text = this.holdback;
+      this.text += text;
+      yield { type: "text_delta", text };
+    }
+    this.holdback = "";
+  }
+
   finish(): CompletionResponse {
     const toolUses: ToolUse[] = [];
     for (const slot of [...this.toolsByIndex.entries()].sort((a, b) => a[0] - b[0]).map(([, v]) => v)) {
@@ -196,6 +254,15 @@ class ResponseAccumulator {
       usage: this.usage,
     };
   }
+}
+
+/** Longest suffix of `buf` that is a proper prefix of `tag` (for split-tag holdback). */
+function partialTail(buf: string, tag: string): string {
+  const max = Math.min(buf.length, tag.length - 1);
+  for (let n = max; n >= 1; n--) {
+    if (buf.endsWith(tag.slice(0, n))) return buf.slice(buf.length - n);
+  }
+  return "";
 }
 
 function parseArgs(raw: string): unknown {
