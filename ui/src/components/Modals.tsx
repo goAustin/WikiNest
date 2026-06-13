@@ -224,9 +224,12 @@ export function IngestModal({
                 multiple
                 hidden
                 onChange={(e) => {
-                  const list = e.target.files;
+                  // Snapshot to an array before the value reset: e.target.files is a
+                  // live FileList that mutates to empty when the input is cleared, so
+                  // reading .length after the reset would silently drop the pick.
+                  const list = Array.from(e.target.files ?? []);
                   e.target.value = ""; // allow re-choosing the same file
-                  if (list && list.length > 0) addFiles(Array.from(list));
+                  if (list.length > 0) addFiles(list);
                 }}
               />
               {files.length > 0 ? (
