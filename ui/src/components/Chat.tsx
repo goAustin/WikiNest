@@ -50,6 +50,7 @@ export function ChatPane({
   onSetMember,
   topicName,
   onResearchGap,
+  gapReview,
   nav,
   ctx,
   onClose,
@@ -70,6 +71,7 @@ export function ChatPane({
   onSetMember: (id: string, path: string, op: "add" | "remove") => void;
   topicName: string;
   onResearchGap: (draft: GapResearchDraft) => void;
+  gapReview: NonNullable<Ctx["gapResearch"]>["review"];
   nav: (path: string) => void;
   ctx: Ctx;
   onClose: () => void;
@@ -119,6 +121,7 @@ export function ChatPane({
           gapResearch: {
             topic: topicName,
             onActivate: onResearchGap,
+            review: gapReview,
           },
           citeNum: (ref) => {
             const exact = turn.sources.findIndex((s) => s.source === ref);

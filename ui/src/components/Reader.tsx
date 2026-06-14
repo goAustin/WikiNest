@@ -9,7 +9,127 @@ import { allPinsGeo, coordsOf, pinIsGeo, projectPins } from "../lib/geo";
 import { exportPlanToExcel } from "../lib/exportPlan";
 import { buildGapResearchDraft } from "../lib/gapResearch";
 import { RealMap } from "./RealMap";
-import type { Block as BlockT, Ctx, GapResearchDraft, InlineContent, PreviewEntry, TripMapData } from "../types";
+import type { Block as BlockT, Ctx, ExternalSearchResult, GapResearchDraft, InlineContent, PreviewEntry, TripMapData } from "../types";
+
+function sameGapDraft(a: GapResearchDraft | null, b: GapResearchDraft): boolean {
+  if (!a) return false;
+  return a.topic === b.topic
+    && a.query === b.query
+    && (a.context?.pagePath ?? "") === (b.context?.pagePath ?? "")
+    && (a.context?.heading ?? "") === (b.context?.heading ?? "")
+    && (a.context?.gapText ?? "") === (b.context?.gapText ?? "");
+}
+
+function sourceMeta(source: ExternalSearchResult): string {
+  const parts = [source.sourceLabel ?? source.provider];
+  if (source.author) parts.push(source.author);
+  if (source.comments != null) parts.push(`${source.comments} comments`);
+  if (source.score != null) parts.push(`${source.score} score`);
+  return parts.join(" · ");
+}
+
+function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }) {
+  const review = ctx.gapResearch?.review;
+  if (!review || !sameGapDraft(review.draft, draft)) return null;
+  const selectedCount = review.selectedIds.size;
+  const canSearchAgain = !!review.provider && !review.searching;
+
+  return (
+    <div className="gap-review">
+      <div className="gap-draft-query">{draft.query}</div>
+      <div className="gap-draft-meta">
+        <span>Topic</span><b>{draft.topic}</b>
+        {draft.context?.pagePath && <><span>Page</span><b>{draft.context.pagePath}</b></>}
+        {draft.context?.heading && <><span>Section</span><b>{draft.context.heading}</b></>}
+      </div>
+      <div className="gap-external">
+        {review.loading ? (
+          <div className="gap-status"><span className="file-spin" /> Checking OpenCLI...</div>
+        ) : review.error ? (
+          <div className="gap-setup">{review.error}</div>
+        ) : review.caps?.setupRequired ? (
+          <div className="gap-setup">
+            {review.caps.message}
+            {review.caps.doctor?.output && <code>{review.caps.doctor.output}</code>}
+          </div>
+        ) : review.caps && !review.consent ? (
+          <div className="gap-consent">
+            <span>External search can send this query to OpenCLI providers for this browser session.</span>
+            <button onClick={review.onConsent}>Enable external search</button>
+          </div>
+        ) : review.caps ? (
+          <div className="gap-providers">
+            <div className="gap-provider-label">Available providers</div>
+            <div className="gap-provider-row">
+              {review.caps.providers.map((p) => (
+                <button
+                  key={p.id}
+                  className="gap-provider"
+                  disabled={!!review.searching || !p.available}
+                  title={p.reason}
+                  onClick={() => review.onSearch(p.id)}
+                >
+                  {review.searching === p.id ? <span className="file-spin" /> : <Ic.search size={12} />} {p.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+        {review.cards.length > 0 && (
+          <div className="gap-cards">
+            {review.cards.map((card) => {
+              const selected = review.selectedIds.has(card.id);
+              const expanded = review.expandedIds.has(card.id);
+              return (
+                <div key={card.id} className={"gap-card" + (selected ? " selected" : "")}>
+                  <label className="gap-card-select">
+                    <input
+                      type="checkbox"
+                      checked={selected}
+                      onChange={() => review.onToggleSelected(card.id)}
+                    />
+                    <span className="gap-card-title">{card.title}</span>
+                    <span className={"gap-confidence " + card.confidence}>{card.confidence}</span>
+                  </label>
+                  <div className="gap-card-fit">{card.fit}</div>
+                  <div className="gap-card-evidence">{card.evidence}</div>
+                  {card.caveats.length > 0 && <div className="gap-card-caveat">{card.caveats.join(" ")}</div>}
+                  <button className="gap-evidence-toggle" onClick={() => review.onToggleEvidence(card.id)}>
+                    <Ic.link size={12} /> {expanded ? "Hide evidence" : "Show evidence"}
+                  </button>
+                  {expanded && (
+                    <div className="gap-evidence-drawer">
+                      {card.sources.map((s, i) => (
+                        <a key={`${s.url}-${i}`} className="gap-evidence-source" href={s.url} target="_blank" rel="noopener noreferrer">
+                          <span className="gap-result-title">{s.title}</span>
+                          <span className="gap-result-meta">{sourceMeta(s)}</span>
+                          {s.snippet && <span className="gap-result-snippet">{s.snippet}</span>}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      <div className="gap-review-actions">
+        <button className="gap-action primary" disabled={!selectedCount} onClick={review.onFileSelected}>
+          File selected findings{selectedCount ? ` (${selectedCount})` : ""}
+        </button>
+        <button
+          className="gap-action"
+          disabled={!canSearchAgain}
+          onClick={() => review.provider && review.onSearch(review.provider)}
+        >
+          Search again
+        </button>
+        <button className="gap-action quiet" onClick={review.onDismiss}>Dismiss</button>
+      </div>
+    </div>
+  );
+}
 
 // ---- inline renderer: turns string | array-of-parts into spans ----
 export function Inline({ content, ctx }: { content: InlineContent; ctx: Ctx }) {
@@ -858,6 +978,7 @@ export function Block({ b, ctx }: { b: BlockT; ctx: Ctx }) {
                 <span className="gap-query">{draft.query}</span>
               </div>
             )}
+            {b.tone === "gap" && draft && <GapResearchReview draft={draft} ctx={ctx} />}
           </div>
         </div>
       );
@@ -1052,6 +1173,7 @@ export function Reader({
   onSetMember,
   onRenameSource,
   onResearchGap,
+  gapReview,
 }: {
   page: { title: string; kind: string; path: string; markdown?: string } | null;
   blocks: BlockT[];
@@ -1068,6 +1190,7 @@ export function Reader({
   onSetMember: (id: string, path: string, op: "add" | "remove") => void;
   onRenameSource: (path: string, name: string) => void;
   onResearchGap: (draft: GapResearchDraft) => void;
+  gapReview: NonNullable<Ctx["gapResearch"]>["review"];
 }) {
   // citation numbering local to the page
   const citeOrder: string[] = [];
@@ -1116,6 +1239,7 @@ export function Reader({
           topic: topicName ?? topicId,
           pagePath: page.path,
           onActivate: onResearchGap,
+          review: gapReview,
         },
       }
     : ctx;

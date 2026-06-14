@@ -58,8 +58,10 @@ export function App() {
   const [externalLoading, setExternalLoading] = useState(false);
   const [externalError, setExternalError] = useState("");
   const [externalSearching, setExternalSearching] = useState<api.ExternalProvider | null>(null);
-  const [externalResults, setExternalResults] = useState<api.ExternalSearchResult[]>([]);
+  const [externalProvider, setExternalProvider] = useState<api.ExternalProvider | null>(null);
   const [recommendationCards, setRecommendationCards] = useState<api.RecommendationCard[]>([]);
+  const [selectedRecommendationIds, setSelectedRecommendationIds] = useState<Set<string>>(() => new Set());
+  const [expandedEvidenceIds, setExpandedEvidenceIds] = useState<Set<string>>(() => new Set());
 
   const [hist, setHist] = useState<HistEntry[]>([]);
   const [histLoading, setHistLoading] = useState(false);
@@ -268,8 +270,10 @@ export function App() {
     setExternalCaps(null);
     setExternalError("");
     setExternalSearching(null);
-    setExternalResults([]);
+    setExternalProvider(null);
     setRecommendationCards([]);
+    setSelectedRecommendationIds(new Set());
+    setExpandedEvidenceIds(new Set());
     setExternalLoading(true);
     void api.getExternalCapabilities()
       .then((caps) => setExternalCaps(caps))
@@ -281,8 +285,10 @@ export function App() {
     if (!gapDraft || externalSearching) return;
     setExternalError("");
     setExternalSearching(provider);
-    setExternalResults([]);
+    setExternalProvider(provider);
     setRecommendationCards([]);
+    setSelectedRecommendationIds(new Set());
+    setExpandedEvidenceIds(new Set());
     void api.externalSearch({
       ...gapDraft,
       provider,
@@ -290,7 +296,6 @@ export function App() {
       model: activeModel,
     })
       .then((r) => {
-        setExternalResults(r.results);
         setRecommendationCards(r.cards);
         if (r.synthesisError) setExternalError(`Recommendation synthesis failed: ${r.synthesisError}`);
         setToast({ msg: `Found ${r.results.length} ${provider} result${r.results.length === 1 ? "" : "s"}.` });
@@ -298,6 +303,40 @@ export function App() {
       .catch((e) => setExternalError(`Search failed: ${(e as Error).message}`))
       .finally(() => setExternalSearching(null));
   }, [gapDraft, externalSearching, activeModel]);
+
+  const toggleRecommendationSelected = useCallback((id: string) => {
+    setSelectedRecommendationIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const toggleEvidence = useCallback((id: string) => {
+    setExpandedEvidenceIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const dismissGapResearch = useCallback(() => {
+    setGapDraft(null);
+    setExternalCaps(null);
+    setExternalError("");
+    setExternalSearching(null);
+    setExternalProvider(null);
+    setRecommendationCards([]);
+    setSelectedRecommendationIds(new Set());
+    setExpandedEvidenceIds(new Set());
+  }, []);
+
+  const fileSelectedRecommendations = useCallback(() => {
+    if (!selectedRecommendationIds.size) return;
+    setToast({ msg: "Filing selected research is handled by the writeback module." });
+  }, [selectedRecommendationIds]);
 
   // Initial load + reload on topic switch (loadPages is keyed by topicId). Page bodies
   // are cached by path, which collides across topics (every vault has wiki/index.md), so
@@ -356,6 +395,24 @@ export function App() {
     hoverTimer.current = setTimeout(() => setPreview(null), 120);
   }, []);
 
+  const gapReview = {
+    draft: gapDraft,
+    consent: externalConsent,
+    caps: externalCaps,
+    loading: externalLoading,
+    error: externalError,
+    searching: externalSearching,
+    provider: externalProvider,
+    cards: recommendationCards,
+    selectedIds: selectedRecommendationIds,
+    expandedIds: expandedEvidenceIds,
+    onConsent: () => setExternalConsent(true),
+    onSearch: runExternalSearch,
+    onToggleSelected: toggleRecommendationSelected,
+    onToggleEvidence: toggleEvidence,
+    onFileSelected: fileSelectedRecommendations,
+    onDismiss: dismissGapResearch,
+  };
   const ctx: Ctx = { nav, preview: showPreview, previewEnd: endPreview, citeNum: () => "•" };
 
   // ---- query (streamed) ----
@@ -659,6 +716,7 @@ export function App() {
           onSetMember={onSetMember}
           onRenameSource={onRenameSource}
           onResearchGap={onResearchGap}
+          gapReview={gapReview}
         />
 
         {!chatOpen && <AskBar onAsk={(q) => ask(q, { reset: true })} hidden={false} busy={turns.some((t) => !t.done)} />}
@@ -675,6 +733,7 @@ export function App() {
         onSetMember={onSetMember}
         topicName={topics.active.name}
         onResearchGap={onResearchGap}
+        gapReview={gapReview}
         nav={nav}
         ctx={ctx}
         onClose={() => setChatOpen(false)}
@@ -688,92 +747,6 @@ export function App() {
       {preview && (
         <div onMouseEnter={() => clearTimeout(hoverTimer.current)}>
           <PreviewCard data={preview} />
-        </div>
-      )}
-
-      {gapDraft && (
-        <div className="gap-draft" role="dialog" aria-label="Research request">
-          <div className="gap-draft-head">
-            <span><Ic.search size={15} /> Research request</span>
-            <button className="icon-btn" onClick={() => setGapDraft(null)}><Ic.x size={14} /></button>
-          </div>
-          <div className="gap-draft-query">{gapDraft.query}</div>
-          <div className="gap-draft-meta">
-            <span>Topic</span><b>{gapDraft.topic}</b>
-            {gapDraft.context?.pagePath && <><span>Page</span><b>{gapDraft.context.pagePath}</b></>}
-            {gapDraft.context?.heading && <><span>Section</span><b>{gapDraft.context.heading}</b></>}
-            {gapDraft.context?.gapText && <><span>Gap</span><b>{gapDraft.context.gapText}</b></>}
-          </div>
-          <div className="gap-external">
-            {externalLoading ? (
-              <div className="gap-status"><span className="file-spin" /> Checking OpenCLI…</div>
-            ) : externalError ? (
-              <div className="gap-setup">{externalError}</div>
-            ) : externalCaps?.setupRequired ? (
-              <div className="gap-setup">
-                {externalCaps.message}
-                {externalCaps.doctor?.output && <code>{externalCaps.doctor.output}</code>}
-              </div>
-            ) : externalCaps && !externalConsent ? (
-              <div className="gap-consent">
-                <span>External search can send this query to OpenCLI providers for this browser session.</span>
-                <button onClick={() => setExternalConsent(true)}>Enable external search</button>
-              </div>
-            ) : externalCaps ? (
-              <div className="gap-providers">
-                <div className="gap-provider-label">Available providers</div>
-                <div className="gap-provider-row">
-                  {externalCaps.providers.map((p) => (
-                    <button
-                      key={p.id}
-                      className="gap-provider"
-                      disabled={!!externalSearching}
-                      onClick={() => runExternalSearch(p.id)}
-                    >
-                      {externalSearching === p.id ? <span className="file-spin" /> : <Ic.search size={12} />} {p.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-            {recommendationCards.length > 0 && (
-              <div className="gap-cards">
-                {recommendationCards.map((card) => (
-                  <div key={card.id} className="gap-card">
-                    <div className="gap-card-head">
-                      <span className="gap-card-title">{card.title}</span>
-                      <span className={"gap-confidence " + card.confidence}>{card.confidence}</span>
-                    </div>
-                    <div className="gap-card-fit">{card.fit}</div>
-                    <div className="gap-card-evidence">{card.evidence}</div>
-                    {card.caveats.length > 0 && <div className="gap-card-caveat">{card.caveats.join(" ")}</div>}
-                    <div className="gap-card-sources">
-                      {card.sources.map((s, i) => (
-                        <a key={`${s.url}-${i}`} href={s.url} target="_blank" rel="noopener noreferrer">
-                          {s.sourceLabel ?? s.provider}
-                        </a>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-            {externalResults.length > 0 && (
-              <div className="gap-results">
-                {externalResults.map((r, i) => (
-                  <a key={`${r.provider}-${i}`} className="gap-result" href={r.url} target="_blank" rel="noopener noreferrer">
-                    <span className="gap-result-title">{r.title}</span>
-                    <span className="gap-result-meta">
-                      {r.sourceLabel ?? r.provider}
-                      {r.author ? ` · ${r.author}` : ""}
-                      {r.comments != null ? ` · ${r.comments} comments` : ""}
-                    </span>
-                    {r.snippet && <span className="gap-result-snippet">{r.snippet}</span>}
-                  </a>
-                ))}
-              </div>
-            )}
-          </div>
         </div>
       )}
 

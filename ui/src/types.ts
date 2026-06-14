@@ -251,5 +251,23 @@ export interface Ctx {
     topic: string;
     pagePath?: string;
     onActivate: (draft: GapResearchDraft) => void;
+    review?: {
+      draft: GapResearchDraft | null;
+      consent: boolean;
+      caps: ExternalCapabilitiesResult | null;
+      loading: boolean;
+      error: string;
+      searching: ExternalProvider | null;
+      provider: ExternalProvider | null;
+      cards: RecommendationCard[];
+      selectedIds: Set<string>;
+      expandedIds: Set<string>;
+      onConsent: () => void;
+      onSearch: (provider: ExternalProvider) => void;
+      onToggleSelected: (id: string) => void;
+      onToggleEvidence: (id: string) => void;
+      onFileSelected: () => void;
+      onDismiss: () => void;
+    };
   };
 }
