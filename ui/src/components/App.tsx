@@ -9,7 +9,7 @@ import { AskBar, ChatPane } from "./Chat";
 import { IngestModal, HistoryModal, DownloadModal, Toast } from "./Modals";
 import * as api from "../api/client";
 import { mdToBlocks, parseInline, summaryOf } from "../lib/markdown";
-import type { Block, Ctx, HistEntry, Model, PreviewEntry, Provider, ToastState, Turn } from "../types";
+import type { Block, Ctx, GapResearchDraft, HistEntry, Model, PreviewEntry, Provider, ToastState, Turn } from "../types";
 
 /** "2 days ago" style relative time from an ISO date. */
 function relTime(iso: string): string {
@@ -52,6 +52,7 @@ export function App() {
   const [ingestModel, setIngestModel] = useState("");
   // A not-yet-downloaded local model the user clicked → shows one-time setup instructions.
   const [download, setDownload] = useState<{ name: string; modelId: string; providerLabel: string; reachable: boolean } | null>(null);
+  const [gapDraft, setGapDraft] = useState<GapResearchDraft | null>(null);
 
   const [hist, setHist] = useState<HistEntry[]>([]);
   const [histLoading, setHistLoading] = useState(false);
@@ -254,6 +255,11 @@ export function App() {
       reachable,
     });
   }, [providers]);
+
+  const onResearchGap = useCallback((draft: GapResearchDraft) => {
+    setGapDraft(draft);
+    setToast({ msg: `Research query ready: ${draft.query}` });
+  }, []);
 
   // Initial load + reload on topic switch (loadPages is keyed by topicId). Page bodies
   // are cached by path, which collides across topics (every vault has wiki/index.md), so
@@ -614,6 +620,7 @@ export function App() {
           onCreateCollection={onCreateCollection}
           onSetMember={onSetMember}
           onRenameSource={onRenameSource}
+          onResearchGap={onResearchGap}
         />
 
         {!chatOpen && <AskBar onAsk={(q) => ask(q, { reset: true })} hidden={false} busy={turns.some((t) => !t.done)} />}
@@ -628,7 +635,8 @@ export function App() {
         onGeocode={geocodeTurn}
         collections={collections}
         onSetMember={onSetMember}
-        topicId={topicId}
+        topicName={topics.active.name}
+        onResearchGap={onResearchGap}
         nav={nav}
         ctx={ctx}
         onClose={() => setChatOpen(false)}
@@ -642,6 +650,22 @@ export function App() {
       {preview && (
         <div onMouseEnter={() => clearTimeout(hoverTimer.current)}>
           <PreviewCard data={preview} />
+        </div>
+      )}
+
+      {gapDraft && (
+        <div className="gap-draft" role="dialog" aria-label="Research request">
+          <div className="gap-draft-head">
+            <span><Ic.search size={15} /> Research request</span>
+            <button className="icon-btn" onClick={() => setGapDraft(null)}><Ic.x size={14} /></button>
+          </div>
+          <div className="gap-draft-query">{gapDraft.query}</div>
+          <div className="gap-draft-meta">
+            <span>Topic</span><b>{gapDraft.topic}</b>
+            {gapDraft.context?.pagePath && <><span>Page</span><b>{gapDraft.context.pagePath}</b></>}
+            {gapDraft.context?.heading && <><span>Section</span><b>{gapDraft.context.heading}</b></>}
+            {gapDraft.context?.gapText && <><span>Gap</span><b>{gapDraft.context.gapText}</b></>}
+          </div>
         </div>
       )}
 

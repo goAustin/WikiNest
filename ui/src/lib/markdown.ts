@@ -1,18 +1,27 @@
 /* Markdown → Block adapter. The core stores pages as markdown; the design's reader
    renders a structured Block[] AST with inline wikilinks and citation chips. This
    bridges the two: it parses the wiki's own conventions — `[[Wikilink]]`,
-   `[Source: file#heading]`, **bold** — plus headings and bullet lists, into the
-   exact Block/InlinePart shapes the reader already knows how to render.
+   `[Source: file#heading]`, `(wiki/Page.md)` parenthetical citation,
+   `[text](wiki/Page.md)` markdown link, **bold** — plus headings and bullet
+   lists, into the exact Block/InlinePart shapes the reader already knows how to
+   render. All citation forms resolve to the same underlined, clickable link
+   shape (`{ link, text }`) the reader renders via `[[Wikilink]]`.
 
    Also used to parse a streamed query answer (a plain string with the same inline
    markers) into renderable parts. */
 
-import type { Block, FlagTone, InlinePart, TripMapData, TripMapPin } from "../types";
+import { inlineText } from "./gapResearch";
+import type { Block, FlagTone, GapActivation, InlinePart, TripMapData, TripMapPin } from "../types";
 
 // One scanner for all inline markers: **bold**, [[wikilink]] (opt |alias),
-// [text](http…) external link, [Source: id]. Order matters only for overlap,
-// and these don't overlap ([Source: …] is never followed by a paren).
-const INLINE = /\*\*(.+?)\*\*|\[\[([^\]]+?)\]\]|\[([^\]]+?)\]\((https?:\/\/[^)\s]+)\)|\[Source:\s*([^\]]+?)\]/g;
+// [text](http…) external link, [Source: id], and a `(wiki/…|raw/…)`
+// parenthetical — the form plan notes use to cite a page (and the comma-
+// separated multi-cite variant, e.g. `(wiki/A.md, wiki/B.md)`). The bare
+// path is also accepted as the URL half of a markdown link. Order matters
+// only for overlap, and these don't overlap ([Source: …] is never followed
+// by a paren).
+const INLINE =
+  /\*\*(.+?)\*\*|\[\[([^\]]+?)\]\]|\[([^\]]+?)\]\(((?:https?:\/\/[^)\s]+|(?:wiki|raw)\/[^,)]+))\)|\[Source:\s*([^\]]+?)\]|\(((?:wiki|raw)\/[^,)]+(?:,\s*(?:wiki|raw)\/[^,)]+)*)\)/g;
 
 /** A `[[Name]]` (or `[[path|Alias]]`) wikilink → a link part into the wiki. */
 function wikilinkPart(inner: string): InlinePart {
@@ -27,6 +36,16 @@ function wikilinkPart(inner: string): InlinePart {
   return { link, text };
 }
 
+/** A `(wiki/Page.md)` or `[text](wiki/Page.md)` citation → a link part.
+    The display text defaults to the path's stem (decoded for `%20` etc.) and
+    is overridden by an explicit `[text]` alias when present. */
+function wikiPathPart(path: string, alias?: string): InlinePart {
+  let stem = path.replace(/^(?:wiki|raw)\//, "").replace(/\.md$/, "");
+  try { stem = decodeURIComponent(stem); } catch { /* keep encoded form on bad input */ }
+  const link = path.endsWith(".md") ? path : `${path}.md`;
+  return { link, text: alias ?? stem };
+}
+
 /** Parse one line/run of text into inline parts (strings, bold, links, citations). */
 export function parseInline(text: string): InlinePart[] {
   const parts: InlinePart[] = [];
@@ -37,8 +56,25 @@ export function parseInline(text: string): InlinePart[] {
     if (m.index > last) parts.push(text.slice(last, m.index));
     if (m[1] !== undefined) parts.push({ strong: m[1] });
     else if (m[2] !== undefined) parts.push(wikilinkPart(m[2]));
-    else if (m[3] !== undefined) parts.push({ href: m[4], text: m[3] });
+    else if (m[3] !== undefined) {
+      const url = m[4];
+      if (url.startsWith("http")) parts.push({ href: url, text: m[3] });
+      else parts.push(wikiPathPart(url, m[3]));
+    }
     else if (m[5] !== undefined) parts.push({ cite: m[5].trim() });
+    else if (m[6] !== undefined) {
+      // Multi-path parenthetical: m[0] is "(wiki/A, wiki/B, …)"; m[6] is the
+      // inner content. Emit one link per path, with the literal "," separator
+      // kept between them; the surrounding parens are added back since the
+      // regex consumed them.
+      const paths = m[6].split(/,\s*/);
+      parts.push("(");
+      for (let i = 0; i < paths.length; i++) {
+        if (i > 0) parts.push(", ");
+        parts.push(wikiPathPart(paths[i]));
+      }
+      parts.push(")");
+    }
     last = INLINE.lastIndex;
   }
   if (last < text.length) parts.push(text.slice(last));
@@ -122,6 +158,8 @@ export function mdToBlocks(markdown: string): Block[] {
   let mapLines: string[] | null = null; // non-null while inside a ```map fence
   let leadUsed = false;
   let h1Dropped = false;
+  let currentHeading: string | undefined;
+  let gapCount = 0;
 
   const flushPara = () => {
     const text = para.join(" ").trim();
@@ -166,11 +204,21 @@ export function mdToBlocks(markdown: string): Block[] {
     if (!text) return;
     const m = text.match(CALLOUT);
     const keyword = m?.[1] ?? "";
+    const tone = keyword ? TONE[keyword.toLowerCase()] : undefined;
+    const body = parseInline(m ? text.slice(m[0].length) : text);
+    const gap: GapActivation | undefined = tone === "gap"
+      ? {
+          id: `gap-${++gapCount}`,
+          text: inlineText(body),
+          ...(currentHeading ? { heading: currentHeading } : {}),
+        }
+      : undefined;
     blocks.push({
       t: "flag",
       title: m ? keyword[0].toUpperCase() + keyword.slice(1).toLowerCase() : "Note",
-      ...(m ? { tone: TONE[keyword.toLowerCase()] } : {}),
-      c: parseInline(m ? text.slice(m[0].length) : text),
+      ...(tone ? { tone } : {}),
+      ...(gap && gap.text ? { gap } : {}),
+      c: body,
     });
     leadUsed = true;
   };
@@ -222,7 +270,8 @@ export function mdToBlocks(markdown: string): Block[] {
 
     if (heading) {
       flushAll();
-      blocks.push({ t: "h2", c: heading[1].trim() });
+      currentHeading = heading[1].trim();
+      blocks.push({ t: "h2", c: currentHeading });
     } else if (tableRow) {
       flushPara();
       flushList();

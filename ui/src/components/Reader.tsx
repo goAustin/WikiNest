@@ -7,8 +7,9 @@ import { TopicSwitcher, TOPIC_COLORS, type KnowledgeElementDraft, type Topic } f
 import type { Collection, PageSummary, TopicType } from "../api/client";
 import { allPinsGeo, coordsOf, pinIsGeo, projectPins } from "../lib/geo";
 import { exportPlanToExcel } from "../lib/exportPlan";
+import { buildGapResearchDraft } from "../lib/gapResearch";
 import { RealMap } from "./RealMap";
-import type { Block as BlockT, Ctx, InlineContent, PreviewEntry, TripMapData } from "../types";
+import type { Block as BlockT, Ctx, GapResearchDraft, InlineContent, PreviewEntry, TripMapData } from "../types";
 
 // ---- inline renderer: turns string | array-of-parts into spans ----
 export function Inline({ content, ctx }: { content: InlineContent; ctx: Ctx }) {
@@ -835,12 +836,28 @@ export function Block({ b, ctx }: { b: BlockT; ctx: Ctx }) {
       );
     case "flag": {
       const ToneIcon = b.tone === "tip" ? Ic.spark : b.tone === "gap" ? Ic.plus : Ic.alert;
+      const draft = b.gap && ctx.gapResearch
+        ? buildGapResearchDraft({
+            topic: ctx.gapResearch.topic,
+            pagePath: ctx.gapResearch.pagePath,
+            heading: b.gap.heading,
+            gapText: b.gap.text,
+          })
+        : null;
       return (
         <div className={"callout" + (b.tone ? ` tone-${b.tone}` : "")}>
           <ToneIcon className="ic" size={19} />
           <div>
             <div className="callout-title">{b.title}</div>
             <div className="callout-body"><Inline content={b.c} ctx={ctx} /></div>
+            {b.tone === "gap" && draft && (
+              <div className="gap-actions">
+                <button className="gap-research-btn" onClick={() => ctx.gapResearch?.onActivate(draft)}>
+                  <Ic.search size={13} /> Research this gap
+                </button>
+                <span className="gap-query">{draft.query}</span>
+              </div>
+            )}
           </div>
         </div>
       );
@@ -1034,6 +1051,7 @@ export function Reader({
   onCreateCollection,
   onSetMember,
   onRenameSource,
+  onResearchGap,
 }: {
   page: { title: string; kind: string; path: string; markdown?: string } | null;
   blocks: BlockT[];
@@ -1049,6 +1067,7 @@ export function Reader({
   onCreateCollection: (name: string) => Promise<Collection | null>;
   onSetMember: (id: string, path: string, op: "add" | "remove") => void;
   onRenameSource: (path: string, name: string) => void;
+  onResearchGap: (draft: GapResearchDraft) => void;
 }) {
   // citation numbering local to the page
   const citeOrder: string[] = [];
@@ -1090,6 +1109,16 @@ export function Reader({
   // Phase 9: a place page's stored coordinate, surfaced so the user can see (and
   // judge) exactly what the maps will be drawn from.
   const coords = !isSource && page.markdown ? coordsOf(page.markdown) : null;
+  const pageCtx: Ctx = page.kind === "plan"
+    ? {
+        ...ctx,
+        gapResearch: {
+          topic: topicName ?? topicId,
+          pagePath: page.path,
+          onActivate: onResearchGap,
+        },
+      }
+    : ctx;
 
   return (
     <div className="reader-scroll" ref={scrollRef}>
@@ -1148,7 +1177,7 @@ export function Reader({
             </div>
           </div>
         )}
-        {blocks.map((b, i) => <Block key={i} b={b} ctx={ctx} />)}
+        {blocks.map((b, i) => <Block key={i} b={b} ctx={pageCtx} />)}
       </article>
     </div>
   );

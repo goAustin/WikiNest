@@ -14,6 +14,52 @@ export type InlineContent = string | InlinePart[];
 /** Callout tone (Phase 6): tip = warm highlight, warn = time-sensitive, gap = missing knowledge. */
 export type FlagTone = "tip" | "warn" | "gap";
 
+export type ExternalProvider = "reddit" | "google";
+
+export interface ExternalSearchRequest {
+  topic: string;
+  provider: ExternalProvider;
+  query: string;
+  context?: {
+    pagePath?: string;
+    heading?: string;
+    gapText?: string;
+  };
+  limit?: number;
+}
+
+export interface ExternalSearchResult {
+  provider: ExternalProvider;
+  title: string;
+  url: string;
+  sourceLabel?: string;
+  author?: string;
+  score?: number;
+  comments?: number;
+  createdAt?: string;
+  snippet?: string;
+  raw: unknown;
+}
+
+export interface RecommendationCard {
+  id: string;
+  title: string;
+  fit: string;
+  evidence: string;
+  confidence: "low" | "medium" | "high";
+  caveats: string[];
+  sources: ExternalSearchResult[];
+}
+
+/** Provider-less draft built by the gap action; capability/consent picks provider later. */
+export type GapResearchDraft = Omit<ExternalSearchRequest, "provider"> & { provider?: ExternalProvider };
+
+export interface GapActivation {
+  id: string;
+  text: string;
+  heading?: string;
+}
+
 /** One stop on a trip map (Phase 8). x/y are fractions of the canvas (0–1), schematic
     not geodetic; kind tints the pin: stay = base/hotel, trip = day-trip stop.
     Phase 9: lat/lng (copied from a page's `**Coords:**` line) take precedence — the
@@ -43,7 +89,7 @@ export type Block =
   | { t: "h2"; c: string }
   | { t: "p"; c: InlineContent }
   | { t: "list"; c: InlineContent[] }
-  | { t: "flag"; title: string; tone?: FlagTone; c: InlinePart[] }
+  | { t: "flag"; title: string; tone?: FlagTone; c: InlinePart[]; gap?: GapActivation }
   | { t: "table"; head: InlinePart[][]; rows: InlinePart[][][] }
   | { t: "maps"; gap?: string; maps: TripMapData[] }
   | { t: "related"; c: { link: string; text: string }[] }
@@ -177,4 +223,9 @@ export interface Ctx {
   previewEnd: () => void;
   /** Reassigned per-render by Reader/ChatPane to scope citation numbering. */
   citeNum: (path: string) => number | string;
+  gapResearch?: {
+    topic: string;
+    pagePath?: string;
+    onActivate: (draft: GapResearchDraft) => void;
+  };
 }

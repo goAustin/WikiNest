@@ -7,7 +7,7 @@ import { Inline, WikiLink, Citation, Block } from "./Reader";
 import { mdToBlocks, parseInline } from "../lib/markdown";
 import { suggested as SUGGESTED } from "../data/models";
 import type { Collection, PageSummary } from "../api/client";
-import type { Ctx, Model, Provider, Turn } from "../types";
+import type { Ctx, GapResearchDraft, Model, Provider, Turn } from "../types";
 
 // ---- ambient ask bar ----
 export function AskBar({ onAsk, hidden, busy }: { onAsk: (q: string) => void; hidden: boolean; busy?: boolean }) {
@@ -48,6 +48,8 @@ export function ChatPane({
   onGeocode,
   collections,
   onSetMember,
+  topicName,
+  onResearchGap,
   nav,
   ctx,
   onClose,
@@ -66,6 +68,8 @@ export function ChatPane({
   /** The user's Collections — drive the post-filing "Add to collection" chips. */
   collections: Collection[];
   onSetMember: (id: string, path: string, op: "add" | "remove") => void;
+  topicName: string;
+  onResearchGap: (draft: GapResearchDraft) => void;
   nav: (path: string) => void;
   ctx: Ctx;
   onClose: () => void;
@@ -112,6 +116,10 @@ export function ChatPane({
       ? ctx
       : {
           ...ctx,
+          gapResearch: {
+            topic: topicName,
+            onActivate: onResearchGap,
+          },
           citeNum: (ref) => {
             const exact = turn.sources.findIndex((s) => s.source === ref);
             if (exact >= 0) return exact + 1;

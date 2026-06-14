@@ -18,6 +18,7 @@
     "check:api": "tsx scripts/check-api.ts",
     "check:schema": "tsx scripts/check-schema.ts",
     "check:skills": "tsx scripts/check-skills.ts",
+    "check:gaps": "tsx scripts/check-gap-activation.ts",
     "typecheck": "tsc --noEmit"
   },
   "keywords": [],
