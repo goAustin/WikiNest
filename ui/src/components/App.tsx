@@ -59,6 +59,7 @@ export function App() {
   const [externalError, setExternalError] = useState("");
   const [externalSearching, setExternalSearching] = useState<api.ExternalProvider | null>(null);
   const [externalResults, setExternalResults] = useState<api.ExternalSearchResult[]>([]);
+  const [recommendationCards, setRecommendationCards] = useState<api.RecommendationCard[]>([]);
 
   const [hist, setHist] = useState<HistEntry[]>([]);
   const [histLoading, setHistLoading] = useState(false);
@@ -268,10 +269,11 @@ export function App() {
     setExternalError("");
     setExternalSearching(null);
     setExternalResults([]);
+    setRecommendationCards([]);
     setExternalLoading(true);
     void api.getExternalCapabilities()
       .then((caps) => setExternalCaps(caps))
-      .catch((e) => setExternalError((e as Error).message))
+      .catch((e) => setExternalError(`Couldn't check OpenCLI: ${(e as Error).message}`))
       .finally(() => setExternalLoading(false));
   }, []);
 
@@ -280,18 +282,22 @@ export function App() {
     setExternalError("");
     setExternalSearching(provider);
     setExternalResults([]);
+    setRecommendationCards([]);
     void api.externalSearch({
       ...gapDraft,
       provider,
       limit: 5,
+      model: activeModel,
     })
       .then((r) => {
         setExternalResults(r.results);
+        setRecommendationCards(r.cards);
+        if (r.synthesisError) setExternalError(`Recommendation synthesis failed: ${r.synthesisError}`);
         setToast({ msg: `Found ${r.results.length} ${provider} result${r.results.length === 1 ? "" : "s"}.` });
       })
-      .catch((e) => setExternalError((e as Error).message))
+      .catch((e) => setExternalError(`Search failed: ${(e as Error).message}`))
       .finally(() => setExternalSearching(null));
-  }, [gapDraft, externalSearching]);
+  }, [gapDraft, externalSearching, activeModel]);
 
   // Initial load + reload on topic switch (loadPages is keyed by topicId). Page bodies
   // are cached by path, which collides across topics (every vault has wiki/index.md), so
@@ -702,7 +708,7 @@ export function App() {
             {externalLoading ? (
               <div className="gap-status"><span className="file-spin" /> Checking OpenCLI…</div>
             ) : externalError ? (
-              <div className="gap-setup">Couldn't check OpenCLI: {externalError}</div>
+              <div className="gap-setup">{externalError}</div>
             ) : externalCaps?.setupRequired ? (
               <div className="gap-setup">
                 {externalCaps.message}
@@ -730,6 +736,28 @@ export function App() {
                 </div>
               </div>
             ) : null}
+            {recommendationCards.length > 0 && (
+              <div className="gap-cards">
+                {recommendationCards.map((card) => (
+                  <div key={card.id} className="gap-card">
+                    <div className="gap-card-head">
+                      <span className="gap-card-title">{card.title}</span>
+                      <span className={"gap-confidence " + card.confidence}>{card.confidence}</span>
+                    </div>
+                    <div className="gap-card-fit">{card.fit}</div>
+                    <div className="gap-card-evidence">{card.evidence}</div>
+                    {card.caveats.length > 0 && <div className="gap-card-caveat">{card.caveats.join(" ")}</div>}
+                    <div className="gap-card-sources">
+                      {card.sources.map((s, i) => (
+                        <a key={`${s.url}-${i}`} href={s.url} target="_blank" rel="noopener noreferrer">
+                          {s.sourceLabel ?? s.provider}
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
             {externalResults.length > 0 && (
               <div className="gap-results">
                 {externalResults.map((r, i) => (

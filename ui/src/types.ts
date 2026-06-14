@@ -69,6 +69,12 @@ export interface ExternalCapabilitiesResult {
   };
 }
 
+export interface ExternalSearchResponse {
+  results: ExternalSearchResult[];
+  cards: RecommendationCard[];
+  synthesisError?: string;
+}
+
 /** Provider-less draft built by the gap action; capability/consent picks provider later. */
 export type GapResearchDraft = Omit<ExternalSearchRequest, "provider"> & { provider?: ExternalProvider };
 

@@ -145,7 +145,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
         query,
         ...(Object.keys(context).length ? { context } : {}),
         ...(body.limit != null ? { limit: Number(body.limit) } : {}),
-      }, { signal: controller.signal }));
+      }, { signal: controller.signal, model: str(body.model) }));
     } catch (err) {
       return send(res, 400, { error: (err as Error).message });
     }

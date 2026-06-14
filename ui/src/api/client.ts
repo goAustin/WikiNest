@@ -136,6 +136,7 @@ export interface ExternalSearchRequest {
     gapText?: string;
   };
   limit?: number;
+  model?: string;
 }
 export interface ExternalSearchResult {
   provider: ExternalProvider;
@@ -161,6 +162,7 @@ export interface RecommendationCard {
 export interface ExternalSearchResponse {
   results: ExternalSearchResult[];
   cards: RecommendationCard[];
+  synthesisError?: string;
 }
 
 type StreamEvent =

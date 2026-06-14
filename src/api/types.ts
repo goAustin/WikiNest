@@ -255,6 +255,7 @@ export interface RecommendationCard {
 export interface ExternalSearchResponse {
   results: ExternalSearchResult[];
   cards: RecommendationCard[];
+  synthesisError?: string;
 }
 
 /** SSE event envelopes for the streaming operations. */

@@ -3,6 +3,7 @@
 // against representative Reddit/Google JSON shapes. Does not require OpenCLI.
 
 import { buildOpenCliSearchCommand, normalizeOpenCliResults } from "../src/external/opencli.js";
+import { cardsFromModelJson } from "../src/external/synthesis.js";
 
 let failures = 0;
 function check(label: string, cond: boolean): void {
@@ -45,6 +46,20 @@ const googleResults = normalizeOpenCliResults("google", [
 ]);
 check("google result normalizes URL", googleResults[0]?.url === "https://example.com/jongno");
 check("google source label normalizes", googleResults[0]?.sourceLabel === "example.com");
+
+const cards = cardsFromModelJson({
+  cards: [{
+    title: "Jongno BBQ option",
+    fit: "Works for the Day 1 dinner gap.",
+    evidence: "One Reddit thread and one web result mention dinner options in Jongno.",
+    confidence: "medium",
+    caveats: ["Reddit is user-generated."],
+    sourceIndexes: [0, 1],
+  }],
+}, [...redditResults, ...googleResults]);
+check("model JSON becomes recommendation card", cards[0]?.title === "Jongno BBQ option");
+check("card preserves source metadata", cards[0]?.sources[0]?.url === redditResults[0]?.url && cards[0]?.sources[1]?.url === googleResults[0]?.url);
+check("card preserves confidence", cards[0]?.confidence === "medium");
 
 process.stdout.write(`\n${failures === 0 ? "All OpenCLI connector checks passed." : `${failures} check(s) FAILED.`}\n`);
 process.exit(failures === 0 ? 0 : 1);

@@ -7,6 +7,7 @@ import type {
   ExternalSearchResponse,
   ExternalSearchResult,
 } from "../api/types.js";
+import { synthesizeRecommendationCards } from "./synthesis.js";
 
 const OPENCLI_BIN = process.env.OPENCLI_BIN?.trim() || "opencli";
 const TIMEOUT_MS = 5_000;
@@ -238,13 +239,20 @@ async function runJsonCommand(command: OpenCliCommand, signal?: AbortSignal): Pr
   return parseJson(result.stdout);
 }
 
-export async function externalSearch(input: ExternalSearchRequest, opts: { signal?: AbortSignal } = {}): Promise<ExternalSearchResponse> {
+export async function externalSearch(input: ExternalSearchRequest, opts: { signal?: AbortSignal; model?: string } = {}): Promise<ExternalSearchResponse> {
   const command = buildOpenCliSearchCommand(input);
   const raw = await runJsonCommand(command, opts.signal);
-  return {
-    results: normalizeOpenCliResults(command.provider, raw, command.limit),
-    cards: [],
-  };
+  const results = normalizeOpenCliResults(command.provider, raw, command.limit);
+  try {
+    const cards = await synthesizeRecommendationCards(input, results, opts);
+    return { results, cards };
+  } catch (err) {
+    return {
+      results,
+      cards: [],
+      synthesisError: (err as Error).message,
+    };
+  }
 }
 
 export async function externalRedditRead(postUrlOrId: string, opts: { signal?: AbortSignal } = {}): Promise<ExternalSearchResult[]> {
