@@ -56,7 +56,7 @@ function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }
         ) : review.caps && !review.consent ? (
           <div className="gap-consent">
             <span>External search can send this query to OpenCLI providers for this browser session.</span>
-            <button onClick={review.onConsent}>Enable external search</button>
+            <button type="button" onClick={review.onConsent}>Enable external search</button>
           </div>
         ) : review.caps ? (
           <div className="gap-providers">
@@ -64,6 +64,7 @@ function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }
             <div className="gap-provider-row">
               {review.caps.providers.map((p) => (
                 <button
+                  type="button"
                   key={p.id}
                   className="gap-provider"
                   disabled={!!review.searching || !p.available}
@@ -96,7 +97,7 @@ function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }
                   <div className="gap-card-fit">{card.fit}</div>
                   <div className="gap-card-evidence">{card.evidence}</div>
                   {card.caveats.length > 0 && <div className="gap-card-caveat">{card.caveats.join(" ")}</div>}
-                  <button className="gap-evidence-toggle" onClick={() => review.onToggleEvidence(card.id)}>
+                  <button type="button" className="gap-evidence-toggle" onClick={() => review.onToggleEvidence(card.id)}>
                     <Ic.link size={12} /> {expanded ? "Hide evidence" : "Show evidence"}
                   </button>
                   {expanded && (
@@ -117,10 +118,11 @@ function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }
         )}
       </div>
       <div className="gap-review-actions">
-        <button className="gap-action primary" disabled={!selectedCount || review.filing} onClick={review.onFileSelected}>
+        <button type="button" className="gap-action primary" disabled={!selectedCount || review.filing} onClick={review.onFileSelected}>
           {review.filing ? <><span className="file-spin" /> Filing...</> : <>File selected findings{selectedCount ? ` (${selectedCount})` : ""}</>}
         </button>
         <button
+          type="button"
           className="gap-action"
           disabled={!canSearchAgain}
           onClick={() => review.provider && review.onSearch(review.provider)}
@@ -128,9 +130,9 @@ function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }
           Search again
         </button>
         {review.onRevisePlan && (
-          <button className="gap-action" disabled={busy} onClick={review.onRevisePlan}>Revise plan with new research</button>
+          <button type="button" className="gap-action" disabled={busy} onClick={review.onRevisePlan}>Revise plan with new research</button>
         )}
-        <button className="gap-action quiet" onClick={review.onDismiss}>Dismiss</button>
+        <button type="button" className="gap-action quiet" onClick={review.onDismiss}>Dismiss</button>
       </div>
     </div>
   );
@@ -977,7 +979,7 @@ export function Block({ b, ctx }: { b: BlockT; ctx: Ctx }) {
             <div className="callout-body"><Inline content={b.c} ctx={ctx} /></div>
             {b.tone === "gap" && draft && (
               <div className="gap-actions">
-                <button className="gap-research-btn" onClick={() => ctx.gapResearch?.onActivate(draft)}>
+                <button type="button" className="gap-research-btn" onClick={() => ctx.gapResearch?.onActivate(draft)}>
                   <Ic.search size={13} /> Research this gap
                 </button>
                 <span className="gap-query">{draft.query}</span>

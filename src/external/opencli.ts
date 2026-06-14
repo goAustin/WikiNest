@@ -15,6 +15,10 @@ const MAX_OUTPUT = 32_000;
 const MAX_RESULTS = 10;
 const OPENCLI_INSTALL_GUIDANCE =
   "Install OpenCLI with `npm install -g @jackwener/opencli` (requires Node.js >= 20), install the Browser Bridge extension, run `opencli doctor`, then restart the server.";
+const OPENCLI_ENV = {
+  ...process.env,
+  OPENCLI_WINDOW: process.env.OPENCLI_WINDOW?.trim() || "background",
+};
 
 interface CommandResult {
   ok: boolean;
@@ -27,7 +31,7 @@ interface CommandResult {
 
 function runOpenCli(args: string[], opts: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<CommandResult> {
   return new Promise((resolve) => {
-    execFile(OPENCLI_BIN, args, { timeout: opts.timeoutMs ?? TIMEOUT_MS, maxBuffer: MAX_OUTPUT, signal: opts.signal }, (err, stdout, stderr) => {
+    execFile(OPENCLI_BIN, args, { timeout: opts.timeoutMs ?? TIMEOUT_MS, maxBuffer: MAX_OUTPUT, signal: opts.signal, env: OPENCLI_ENV }, (err, stdout, stderr) => {
       const output = `${stdout ?? ""}${stderr ?? ""}`.trim();
       if (!err) {
         resolve({ ok: true, missing: false, stdout: stdout ?? "", stderr: stderr ?? "", output });

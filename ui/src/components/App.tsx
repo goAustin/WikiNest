@@ -94,6 +94,13 @@ export function App() {
   }, []);
 
   const modelName = (id: string) => models.find((m) => m.id === id)?.name ?? id;
+  const usableDefaultModel = (caps: api.ProvidersResult): string => {
+    const providerOk = (model: Model) => caps.providers.find((p) => p.id === model.provider)?.configured !== false;
+    const modelOk = (model: Model) => !model.local || model.available !== false;
+    return caps.models.find((m) => m.id === caps.defaultModel && providerOk(m) && modelOk(m))?.id
+      ?? caps.models.find((m) => providerOk(m) && modelOk(m))?.id
+      ?? caps.defaultModel;
+  };
   const knownPaths = () => new Set(pages.map((p) => p.path));
 
   const loadPages = useCallback(async (): Promise<api.PageSummary[]> => {
@@ -214,13 +221,9 @@ export function App() {
         const caps = await api.getProviders();
         setProviders(caps.providers);
         setModels(caps.models);
-        setActiveModel((cur) => cur || caps.defaultModel);
-        // Default the Importer to its first eligible model whose key is set. If neither
-        // OpenAI nor MiniMax is configured, leave it empty so ingest falls back to the
-        // chat model (runIngest below) rather than offering an unusable, keyless option.
-        const ing = caps.models.filter((m) => m.ingest);
-        const configured = ing.find((m) => caps.providers.find((p) => p.id === m.provider)?.configured);
-        setIngestModel((cur) => cur || configured?.id || "");
+        setActiveModel((cur) => cur || usableDefaultModel(caps));
+        // Empty ingestModel means "use the current chat model"; leave it empty on boot
+        // so research filing and manual ingest follow the user's chat picker.
       } catch {
         /* picker stays empty if the capability endpoint is unreachable */
       }
