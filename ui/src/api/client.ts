@@ -164,6 +164,17 @@ export interface ExternalSearchResponse {
   cards: RecommendationCard[];
   synthesisError?: string;
 }
+export interface ExternalFileRequest {
+  topic: string;
+  provider: ExternalProvider;
+  query: string;
+  context?: ExternalSearchRequest["context"];
+  cards: RecommendationCard[];
+  model?: string;
+}
+export interface ExternalFileResult extends IngestResultDto {
+  revisePrompt: string;
+}
 
 type StreamEvent =
   | { kind: "delta"; text: string }
@@ -283,6 +294,16 @@ export function getExternalCapabilities(): Promise<ExternalCapabilitiesResult> {
 /** Explicit, user-triggered OpenCLI search for a gap. */
 export function externalSearch(req: ExternalSearchRequest): Promise<ExternalSearchResponse> {
   return postJson("/external/search", req);
+}
+
+/** File selected external research cards through the normal ingest path. */
+export function fileExternalResearch(
+  req: ExternalFileRequest,
+  opts: { onEvent?: (event: unknown) => void; signal?: AbortSignal } = {},
+): Promise<ExternalFileResult> {
+  return postSse("/external/file", req, (e) => {
+    if (e.kind === "event") opts.onEvent?.(e.event);
+  }, opts.signal) as Promise<ExternalFileResult>;
 }
 
 export function history(page?: string, topic: string = DEFAULT_TOPIC): Promise<{ commits: HistoryEntry[] }> {

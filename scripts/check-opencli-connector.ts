@@ -4,6 +4,7 @@
 
 import { buildOpenCliSearchCommand, normalizeOpenCliResults } from "../src/external/opencli.js";
 import { cardsFromModelJson } from "../src/external/synthesis.js";
+import { buildExternalResearchTranscript, revisePromptForExternalResearch } from "../src/external/writeback.js";
 
 let failures = 0;
 function check(label: string, cond: boolean): void {
@@ -60,6 +61,25 @@ const cards = cardsFromModelJson({
 check("model JSON becomes recommendation card", cards[0]?.title === "Jongno BBQ option");
 check("card preserves source metadata", cards[0]?.sources[0]?.url === redditResults[0]?.url && cards[0]?.sources[1]?.url === googleResults[0]?.url);
 check("card preserves confidence", cards[0]?.confidence === "medium");
+
+const fileReq = {
+  topic: "Seoul in 3 Days",
+  provider: "reddit" as const,
+  query: "Jongno Seoul dinner recommendations Reddit",
+  context: {
+    pagePath: "wiki/plans/Seoul in 3 Days.md",
+    heading: "Day 1 — Jongno",
+    gapText: "No dinner venue recorded for Day 1 in Jongno",
+  },
+  cards,
+};
+const transcript = buildExternalResearchTranscript(fileReq, "2026-06-14T12:00:00.000Z");
+check("writeback transcript marks external approval", transcript.includes("Externally researched, user-approved source"));
+check("writeback transcript keeps gap context", transcript.includes("No dinner venue recorded for Day 1 in Jongno"));
+check("writeback transcript keeps query and timestamp", transcript.includes("Jongno Seoul dinner recommendations Reddit") && transcript.includes("2026-06-14T12:00:00.000Z"));
+check("writeback transcript keeps source URL", transcript.includes("https://www.reddit.com/r/koreatravel/comments/abc/dinner/"));
+check("writeback transcript includes raw metadata JSON", transcript.includes("Raw normalized metadata") && transcript.includes('"provider": "reddit"'));
+check("writeback revise prompt names the filed gap", revisePromptForExternalResearch(fileReq).includes("No dinner venue recorded for Day 1 in Jongno"));
 
 process.stdout.write(`\n${failures === 0 ? "All OpenCLI connector checks passed." : `${failures} check(s) FAILED.`}\n`);
 process.exit(failures === 0 ? 0 : 1);

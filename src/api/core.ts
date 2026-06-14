@@ -8,9 +8,9 @@
 // is rebuilt by the ops themselves (and by undo here) so reads never see stale state.
 
 import type { Dirent } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join, relative, sep } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import type { AgentEvent } from "../agent/loop.js";
 import { runAgentQuery } from "../agent/queryAgent.js";
 import { ensureRepo, history as gitHistory, readFileAt, undoCommit, undoLast } from "../git/repo.js";
@@ -31,10 +31,13 @@ import { COLLECTION_COLORS, newCollectionId, readCollections, writeCollections }
 import { readSchema, templateById, typesFromElements, writeSchema, type KnowledgeElement } from "./schema.js";
 import { recategorize as recategorizeOp } from "../ops/recategorize.js";
 import { externalCapabilities as openCliCapabilities, externalSearch as openCliSearch } from "../external/opencli.js";
+import { revisePromptForExternalResearch, writeExternalResearchTranscript } from "../external/writeback.js";
 import type {
   Collection,
   CollectionsResult,
   ExternalCapabilitiesResult,
+  ExternalFileRequest,
+  ExternalFileResult,
   ExternalSearchRequest,
   ExternalSearchResponse,
   HistoryEntry,
@@ -175,6 +178,23 @@ export function externalCapabilities(): Promise<ExternalCapabilitiesResult> {
 /** Read-only external search through the fixed OpenCLI allowlist. */
 export function externalSearch(req: ExternalSearchRequest, opts: { signal?: AbortSignal; model?: string } = {}): Promise<ExternalSearchResponse> {
   return openCliSearch(req, opts);
+}
+
+/** File selected external recommendation cards through the normal ingest path. */
+export async function fileExternalResearch(
+  req: ExternalFileRequest,
+  opts: IngestOpts,
+): Promise<ExternalFileResult> {
+  const staged = await writeExternalResearchTranscript(req);
+  try {
+    const result = await ingest(req.topic, [staged.path], opts);
+    return {
+      ...result,
+      revisePrompt: revisePromptForExternalResearch(req),
+    };
+  } finally {
+    await rm(dirname(staged.path), { recursive: true, force: true });
+  }
 }
 
 /** Load the persisted BM25 index, rebuilding it on demand if absent. */

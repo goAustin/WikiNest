@@ -258,6 +258,7 @@ export interface Ctx {
       loading: boolean;
       error: string;
       searching: ExternalProvider | null;
+      filing: boolean;
       provider: ExternalProvider | null;
       cards: RecommendationCard[];
       selectedIds: Set<string>;
@@ -267,6 +268,7 @@ export interface Ctx {
       onToggleSelected: (id: string) => void;
       onToggleEvidence: (id: string) => void;
       onFileSelected: () => void;
+      onRevisePlan?: () => void;
       onDismiss: () => void;
     };
   };

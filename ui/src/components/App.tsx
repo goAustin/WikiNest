@@ -58,10 +58,12 @@ export function App() {
   const [externalLoading, setExternalLoading] = useState(false);
   const [externalError, setExternalError] = useState("");
   const [externalSearching, setExternalSearching] = useState<api.ExternalProvider | null>(null);
+  const [externalFiling, setExternalFiling] = useState(false);
   const [externalProvider, setExternalProvider] = useState<api.ExternalProvider | null>(null);
   const [recommendationCards, setRecommendationCards] = useState<api.RecommendationCard[]>([]);
   const [selectedRecommendationIds, setSelectedRecommendationIds] = useState<Set<string>>(() => new Set());
   const [expandedEvidenceIds, setExpandedEvidenceIds] = useState<Set<string>>(() => new Set());
+  const [externalRevisePrompt, setExternalRevisePrompt] = useState("");
 
   const [hist, setHist] = useState<HistEntry[]>([]);
   const [histLoading, setHistLoading] = useState(false);
@@ -270,10 +272,12 @@ export function App() {
     setExternalCaps(null);
     setExternalError("");
     setExternalSearching(null);
+    setExternalFiling(false);
     setExternalProvider(null);
     setRecommendationCards([]);
     setSelectedRecommendationIds(new Set());
     setExpandedEvidenceIds(new Set());
+    setExternalRevisePrompt("");
     setExternalLoading(true);
     void api.getExternalCapabilities()
       .then((caps) => setExternalCaps(caps))
@@ -285,6 +289,7 @@ export function App() {
     if (!gapDraft || externalSearching) return;
     setExternalError("");
     setExternalSearching(provider);
+    setExternalRevisePrompt("");
     setExternalProvider(provider);
     setRecommendationCards([]);
     setSelectedRecommendationIds(new Set());
@@ -327,16 +332,40 @@ export function App() {
     setExternalCaps(null);
     setExternalError("");
     setExternalSearching(null);
+    setExternalFiling(false);
     setExternalProvider(null);
     setRecommendationCards([]);
     setSelectedRecommendationIds(new Set());
     setExpandedEvidenceIds(new Set());
+    setExternalRevisePrompt("");
   }, []);
 
   const fileSelectedRecommendations = useCallback(() => {
-    if (!selectedRecommendationIds.size) return;
-    setToast({ msg: "Filing selected research is handled by the writeback module." });
-  }, [selectedRecommendationIds]);
+    if (!gapDraft || !externalProvider || !selectedRecommendationIds.size || externalFiling) return;
+    const cards = recommendationCards.filter((card) => selectedRecommendationIds.has(card.id));
+    setExternalError("");
+    setExternalFiling(true);
+    void api.fileExternalResearch({
+      topic: topicId,
+      provider: externalProvider,
+      query: gapDraft.query,
+      context: gapDraft.context,
+      cards,
+      model: ingestModel || activeModel,
+    })
+      .then(async (result) => {
+        if (!result.committed) {
+          setToast({ msg: `Not filed (${result.terminal}) — nothing added.` });
+          return;
+        }
+        cache.current.clear();
+        await loadPages();
+        setExternalRevisePrompt(result.revisePrompt);
+        setToast({ msg: "Filed research into wiki — source and summary added", action: result.page ? "View page" : undefined, target: result.page });
+      })
+      .catch((e) => setExternalError(`Filing failed: ${(e as Error).message}`))
+      .finally(() => setExternalFiling(false));
+  }, [gapDraft, externalProvider, selectedRecommendationIds, externalFiling, recommendationCards, topicId, ingestModel, activeModel, loadPages]);
 
   // Initial load + reload on topic switch (loadPages is keyed by topicId). Page bodies
   // are cached by path, which collides across topics (every vault has wiki/index.md), so
@@ -402,6 +431,7 @@ export function App() {
     loading: externalLoading,
     error: externalError,
     searching: externalSearching,
+    filing: externalFiling,
     provider: externalProvider,
     cards: recommendationCards,
     selectedIds: selectedRecommendationIds,
@@ -411,6 +441,7 @@ export function App() {
     onToggleSelected: toggleRecommendationSelected,
     onToggleEvidence: toggleEvidence,
     onFileSelected: fileSelectedRecommendations,
+    onRevisePlan: externalRevisePrompt ? () => ask(externalRevisePrompt, { reset: true, mode: "plan" }) : undefined,
     onDismiss: dismissGapResearch,
   };
   const ctx: Ctx = { nav, preview: showPreview, previewEnd: endPreview, citeNum: () => "•" };

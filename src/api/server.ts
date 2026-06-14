@@ -7,7 +7,7 @@
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import * as core from "./core.js";
-import type { ExternalProvider, StreamEvent } from "./types.js";
+import type { ExternalProvider, RecommendationCard, StreamEvent } from "./types.js";
 
 export const DEFAULT_PORT = Number(process.env.API_PORT ?? 8787);
 
@@ -149,6 +149,50 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     } catch (err) {
       return send(res, 400, { error: (err as Error).message });
     }
+  }
+  if (method === "POST" && path === "/api/external/file") {
+    const body = await readJson(req);
+    const controller = new AbortController();
+    res.on("close", () => controller.abort());
+    const { emit, close } = openSse(res);
+    try {
+      const provider = str(body.provider);
+      const query = str(body.query);
+      if (!provider || !query) {
+        emit({ kind: "error", message: "missing provider or query" });
+        return close();
+      }
+      if (provider !== "reddit" && provider !== "google") {
+        emit({ kind: "error", message: "unsupported external provider" });
+        return close();
+      }
+      const cards = Array.isArray(body.cards) ? body.cards : [];
+      if (cards.length === 0) {
+        emit({ kind: "error", message: "missing selected cards" });
+        return close();
+      }
+      const rawContext = typeof body.context === "object" && body.context ? body.context as Record<string, unknown> : {};
+      const context = {
+        ...(str(rawContext.pagePath) ? { pagePath: str(rawContext.pagePath) } : {}),
+        ...(str(rawContext.heading) ? { heading: str(rawContext.heading) } : {}),
+        ...(str(rawContext.gapText) ? { gapText: str(rawContext.gapText) } : {}),
+      };
+      const result = await core.fileExternalResearch({
+        topic: topicOf(body.topic),
+        provider: provider as ExternalProvider,
+        query,
+        ...(Object.keys(context).length ? { context } : {}),
+        cards: cards as RecommendationCard[],
+      }, {
+        signal: controller.signal,
+        model: str(body.model),
+        onEvent: (event) => emit({ kind: "event", event }),
+      });
+      emit({ kind: "done", result });
+    } catch (err) {
+      emit({ kind: "error", message: (err as Error).message });
+    }
+    return close();
   }
   if (method === "GET" && path === "/api/ungeocoded") {
     return send(res, 200, await core.ungeocodedPlaces(topicOf(url.searchParams.get("topic"))));

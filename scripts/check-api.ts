@@ -73,6 +73,15 @@ async function main(): Promise<void> {
     check("GET /api/external/capabilities → 200", externalRes.status === 200);
     check("missing OpenCLI returns setupRequired", external.installed === false && external.setupRequired === true);
     check("missing OpenCLI returns no providers", Array.isArray(external.providers) && external.providers.length === 0);
+    const externalFileBad = await fetch(`${base}/api/external/file`, {
+      method: "POST",
+      body: JSON.stringify({ provider: "reddit", query: "Jongno dinner" }),
+    });
+    const externalFileEvents = await readSse(externalFileBad);
+    check(
+      "POST /api/external/file missing cards → SSE error event",
+      externalFileEvents.some((e) => e.kind === "error" && /cards/i.test(String(e.message))),
+    );
 
     // --- history: baseline commit exists, documented shape ---
     const histRes = await fetch(`${base}/api/history`);

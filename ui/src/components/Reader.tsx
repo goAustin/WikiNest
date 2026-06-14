@@ -32,7 +32,8 @@ function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }
   const review = ctx.gapResearch?.review;
   if (!review || !sameGapDraft(review.draft, draft)) return null;
   const selectedCount = review.selectedIds.size;
-  const canSearchAgain = !!review.provider && !review.searching;
+  const canSearchAgain = !!review.provider && !review.searching && !review.filing;
+  const busy = !!review.searching || review.filing;
 
   return (
     <div className="gap-review">
@@ -86,6 +87,7 @@ function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }
                     <input
                       type="checkbox"
                       checked={selected}
+                      disabled={review.filing}
                       onChange={() => review.onToggleSelected(card.id)}
                     />
                     <span className="gap-card-title">{card.title}</span>
@@ -115,8 +117,8 @@ function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }
         )}
       </div>
       <div className="gap-review-actions">
-        <button className="gap-action primary" disabled={!selectedCount} onClick={review.onFileSelected}>
-          File selected findings{selectedCount ? ` (${selectedCount})` : ""}
+        <button className="gap-action primary" disabled={!selectedCount || review.filing} onClick={review.onFileSelected}>
+          {review.filing ? <><span className="file-spin" /> Filing...</> : <>File selected findings{selectedCount ? ` (${selectedCount})` : ""}</>}
         </button>
         <button
           className="gap-action"
@@ -125,6 +127,9 @@ function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }
         >
           Search again
         </button>
+        {review.onRevisePlan && (
+          <button className="gap-action" disabled={busy} onClick={review.onRevisePlan}>Revise plan with new research</button>
+        )}
         <button className="gap-action quiet" onClick={review.onDismiss}>Dismiss</button>
       </div>
     </div>

@@ -258,6 +258,22 @@ export interface ExternalSearchResponse {
   synthesisError?: string;
 }
 
+export interface ExternalFileRequest {
+  topic: string;
+  provider: ExternalProvider;
+  query: string;
+  context?: {
+    pagePath?: string;
+    heading?: string;
+    gapText?: string;
+  };
+  cards: RecommendationCard[];
+}
+
+export interface ExternalFileResult extends IngestResultDto {
+  revisePrompt: string;
+}
+
 /** SSE event envelopes for the streaming operations. */
 export type StreamEvent =
   | { kind: "delta"; text: string } // query: a chunk of streamed answer
