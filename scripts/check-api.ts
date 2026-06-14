@@ -73,6 +73,7 @@ async function main(): Promise<void> {
     check("GET /api/external/capabilities → 200", externalRes.status === 200);
     check("missing OpenCLI returns setupRequired", external.installed === false && external.setupRequired === true);
     check("missing OpenCLI returns no providers", Array.isArray(external.providers) && external.providers.length === 0);
+    check("missing OpenCLI returns npm setup guidance", String(external.message).includes("npm install -g @jackwener/opencli"));
     const externalFileBad = await fetch(`${base}/api/external/file`, {
       method: "POST",
       body: JSON.stringify({ provider: "reddit", query: "Jongno dinner" }),

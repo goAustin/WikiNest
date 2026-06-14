@@ -13,6 +13,8 @@ const OPENCLI_BIN = process.env.OPENCLI_BIN?.trim() || "opencli";
 const TIMEOUT_MS = 5_000;
 const MAX_OUTPUT = 32_000;
 const MAX_RESULTS = 10;
+const OPENCLI_INSTALL_GUIDANCE =
+  "Install OpenCLI with `npm install -g @jackwener/opencli` (requires Node.js >= 20), install the Browser Bridge extension, run `opencli doctor`, then restart the server.";
 
 interface CommandResult {
   ok: boolean;
@@ -66,7 +68,7 @@ export async function externalCapabilities(): Promise<ExternalCapabilitiesResult
       installed: false,
       setupRequired: true,
       providers: [],
-      message: "OpenCLI is not installed or not on PATH. Install OpenCLI, then restart the server.",
+      message: `OpenCLI is not installed or not on PATH. ${OPENCLI_INSTALL_GUIDANCE}`,
     };
   }
 
@@ -231,7 +233,7 @@ export function normalizeOpenCliResults(provider: ExternalProvider, raw: unknown
 
 async function runJsonCommand(command: OpenCliCommand, signal?: AbortSignal): Promise<unknown> {
   const result = await runOpenCli(command.args, { signal, timeoutMs: 15_000 });
-  if (result.missing) throw new Error("OpenCLI is not installed or not on PATH.");
+  if (result.missing) throw new Error(`OpenCLI is not installed or not on PATH. ${OPENCLI_INSTALL_GUIDANCE}`);
   if (!result.ok) {
     if (result.code === 66) return [];
     throw new Error(`OpenCLI ${command.provider} ${command.kind} failed: ${shortReason(result.output)}`);
