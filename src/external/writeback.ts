@@ -12,6 +12,10 @@ function line(label: string, value: string | undefined): string {
   return value ? `- ${label}: ${value}` : "";
 }
 
+function displayTopic(req: ExternalFileRequest): string {
+  return req.topicName?.trim() || req.topic;
+}
+
 function sourceSummary(source: ExternalSearchResult): string {
   const meta = [
     source.sourceLabel ?? source.provider,
@@ -61,7 +65,7 @@ export function buildExternalResearchTranscript(req: ExternalFileRequest, retrie
     "- Preserve source URLs in the summary where useful, so future answers can cite the filed wiki page.",
     "",
     "## Original Gap Context",
-    line("Topic", req.topic),
+    line("Topic", displayTopic(req)),
     line("Page", context.pagePath),
     line("Section", context.heading),
     line("Gap", context.gapText),
@@ -89,8 +93,39 @@ export async function writeExternalResearchTranscript(req: ExternalFileRequest):
   return { path, retrievedAt };
 }
 
+function promptHeading(heading: string | undefined): string {
+  return (heading ?? "")
+    .replace(/[\u2014-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function promptFocus(gapText: string | undefined): string {
+  const text = (gapText ?? "").toLowerCase();
+  const priority = [
+    "dinner",
+    "lunch",
+    "breakfast",
+    "brunch",
+    "coffee",
+    "cafe",
+    "restaurant",
+    "hotel",
+    "venue",
+    "market",
+    "museum",
+    "transport",
+    "train",
+    "bus",
+  ];
+  return priority.find((word) => new RegExp(`\\b${word}\\b`, "i").test(text)) ?? "";
+}
+
 export function revisePromptForExternalResearch(req: ExternalFileRequest): string {
-  const gap = req.context?.gapText ?? "the researched gap";
-  const section = req.context?.heading ? ` ${req.context.heading}` : "";
-  return `Revise the ${req.topic}${section} plan using the newly filed research for: ${gap}.`;
+  const subject = [promptHeading(req.context?.heading), promptFocus(req.context?.gapText), "research"]
+    .filter(Boolean)
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return `Revise the ${displayTopic(req)} plan using the newly filed ${subject || "research"}.`;
 }

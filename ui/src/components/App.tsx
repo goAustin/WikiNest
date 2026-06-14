@@ -347,6 +347,7 @@ export function App() {
     setExternalFiling(true);
     void api.fileExternalResearch({
       topic: topicId,
+      topicName: gapDraft.topic,
       provider: externalProvider,
       query: gapDraft.query,
       context: gapDraft.context,

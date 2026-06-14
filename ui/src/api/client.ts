@@ -165,7 +165,10 @@ export interface ExternalSearchResponse {
   synthesisError?: string;
 }
 export interface ExternalFileRequest {
+  /** Vault id to mutate. */
   topic: string;
+  /** User-facing topic name for transcripts and follow-up prompts. */
+  topicName?: string;
   provider: ExternalProvider;
   query: string;
   context?: ExternalSearchRequest["context"];

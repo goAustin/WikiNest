@@ -179,6 +179,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       };
       const result = await core.fileExternalResearch({
         topic: topicOf(body.topic),
+        ...(str(body.topicName) ? { topicName: str(body.topicName) } : {}),
         provider: provider as ExternalProvider,
         query,
         ...(Object.keys(context).length ? { context } : {}),

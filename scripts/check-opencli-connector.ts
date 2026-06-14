@@ -63,7 +63,8 @@ check("card preserves source metadata", cards[0]?.sources[0]?.url === redditResu
 check("card preserves confidence", cards[0]?.confidence === "medium");
 
 const fileReq = {
-  topic: "Seoul in 3 Days",
+  topic: "topic-seoul",
+  topicName: "Seoul in 3 Days",
   provider: "reddit" as const,
   query: "Jongno Seoul dinner recommendations Reddit",
   context: {
@@ -75,11 +76,15 @@ const fileReq = {
 };
 const transcript = buildExternalResearchTranscript(fileReq, "2026-06-14T12:00:00.000Z");
 check("writeback transcript marks external approval", transcript.includes("Externally researched, user-approved source"));
+check("writeback transcript uses display topic", transcript.includes("- Topic: Seoul in 3 Days"));
 check("writeback transcript keeps gap context", transcript.includes("No dinner venue recorded for Day 1 in Jongno"));
 check("writeback transcript keeps query and timestamp", transcript.includes("Jongno Seoul dinner recommendations Reddit") && transcript.includes("2026-06-14T12:00:00.000Z"));
 check("writeback transcript keeps source URL", transcript.includes("https://www.reddit.com/r/koreatravel/comments/abc/dinner/"));
 check("writeback transcript includes raw metadata JSON", transcript.includes("Raw normalized metadata") && transcript.includes('"provider": "reddit"'));
-check("writeback revise prompt names the filed gap", revisePromptForExternalResearch(fileReq).includes("No dinner venue recorded for Day 1 in Jongno"));
+check(
+  "writeback revise prompt uses plan revision wording",
+  revisePromptForExternalResearch(fileReq) === "Revise the Seoul in 3 Days plan using the newly filed Day 1 Jongno dinner research.",
+);
 
 process.stdout.write(`\n${failures === 0 ? "All OpenCLI connector checks passed." : `${failures} check(s) FAILED.`}\n`);
 process.exit(failures === 0 ? 0 : 1);
