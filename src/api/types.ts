@@ -197,6 +197,26 @@ export interface ProvidersResult {
   defaultModel: string;
 }
 
+export type ExternalProvider = "reddit" | "google";
+
+export interface ExternalProviderCapability {
+  id: ExternalProvider;
+  label: string;
+  available: boolean;
+  reason?: string;
+}
+
+export interface ExternalCapabilitiesResult {
+  installed: boolean;
+  setupRequired: boolean;
+  providers: ExternalProviderCapability[];
+  message: string;
+  doctor?: {
+    ok: boolean;
+    output?: string;
+  };
+}
+
 /** SSE event envelopes for the streaming operations. */
 export type StreamEvent =
   | { kind: "delta"; text: string } // query: a chunk of streamed answer

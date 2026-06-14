@@ -29,6 +29,7 @@ async function readSse(res: Response): Promise<Array<Record<string, unknown>>> {
 async function main(): Promise<void> {
   const ws = await mkdtemp(join(tmpdir(), "llm-wiki-api-"));
   process.env.WIKI_WORKSPACE = ws;
+  process.env.OPENCLI_BIN = join(ws, "missing-opencli");
 
   // Import after WIKI_WORKSPACE is set so the server resolves the temp vault.
   const { startServer } = await import("../src/api/server.js");
@@ -65,6 +66,13 @@ async function main(): Promise<void> {
     check("getPage traversal → 404 (vault-contained)", escapeRes.status === 404);
     const noParamRes = await fetch(`${base}/api/page`);
     check("getPage no ?path → 400", noParamRes.status === 400);
+
+    // --- external capabilities: missing OpenCLI is setup guidance, not a crash ---
+    const externalRes = await fetch(`${base}/api/external/capabilities`);
+    const external = (await externalRes.json()) as Record<string, unknown>;
+    check("GET /api/external/capabilities → 200", externalRes.status === 200);
+    check("missing OpenCLI returns setupRequired", external.installed === false && external.setupRequired === true);
+    check("missing OpenCLI returns no providers", Array.isArray(external.providers) && external.providers.length === 0);
 
     // --- history: baseline commit exists, documented shape ---
     const histRes = await fetch(`${base}/api/history`);

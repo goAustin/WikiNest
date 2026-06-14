@@ -109,6 +109,23 @@ export interface ProvidersResult {
   models: ModelInfo[];
   defaultModel: string;
 }
+export type ExternalProvider = "reddit" | "google";
+export interface ExternalProviderCapability {
+  id: ExternalProvider;
+  label: string;
+  available: boolean;
+  reason?: string;
+}
+export interface ExternalCapabilitiesResult {
+  installed: boolean;
+  setupRequired: boolean;
+  providers: ExternalProviderCapability[];
+  message: string;
+  doctor?: {
+    ok: boolean;
+    output?: string;
+  };
+}
 
 type StreamEvent =
   | { kind: "delta"; text: string }
@@ -218,6 +235,11 @@ export function exportPlan(
 /** The model-picker capability snapshot: providers (+ configured), models, default. */
 export function getProviders(): Promise<ProvidersResult> {
   return getJson("/providers");
+}
+
+/** Read-only OpenCLI capability snapshot for external gap research. */
+export function getExternalCapabilities(): Promise<ExternalCapabilitiesResult> {
+  return getJson("/external/capabilities");
 }
 
 export function history(page?: string, topic: string = DEFAULT_TOPIC): Promise<{ commits: HistoryEntry[] }> {

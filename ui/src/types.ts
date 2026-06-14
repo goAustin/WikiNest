@@ -51,6 +51,24 @@ export interface RecommendationCard {
   sources: ExternalSearchResult[];
 }
 
+export interface ExternalProviderCapability {
+  id: ExternalProvider;
+  label: string;
+  available: boolean;
+  reason?: string;
+}
+
+export interface ExternalCapabilitiesResult {
+  installed: boolean;
+  setupRequired: boolean;
+  providers: ExternalProviderCapability[];
+  message: string;
+  doctor?: {
+    ok: boolean;
+    output?: string;
+  };
+}
+
 /** Provider-less draft built by the gap action; capability/consent picks provider later. */
 export type GapResearchDraft = Omit<ExternalSearchRequest, "provider"> & { provider?: ExternalProvider };
 

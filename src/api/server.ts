@@ -121,6 +121,9 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (method === "GET" && path === "/api/providers") {
     return send(res, 200, await core.listProviders());
   }
+  if (method === "GET" && path === "/api/external/capabilities") {
+    return send(res, 200, await core.externalCapabilities());
+  }
   if (method === "GET" && path === "/api/ungeocoded") {
     return send(res, 200, await core.ungeocodedPlaces(topicOf(url.searchParams.get("topic"))));
   }

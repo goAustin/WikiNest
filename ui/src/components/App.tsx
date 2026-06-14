@@ -53,6 +53,10 @@ export function App() {
   // A not-yet-downloaded local model the user clicked → shows one-time setup instructions.
   const [download, setDownload] = useState<{ name: string; modelId: string; providerLabel: string; reachable: boolean } | null>(null);
   const [gapDraft, setGapDraft] = useState<GapResearchDraft | null>(null);
+  const [externalConsent, setExternalConsent] = useState(false);
+  const [externalCaps, setExternalCaps] = useState<api.ExternalCapabilitiesResult | null>(null);
+  const [externalLoading, setExternalLoading] = useState(false);
+  const [externalError, setExternalError] = useState("");
 
   const [hist, setHist] = useState<HistEntry[]>([]);
   const [histLoading, setHistLoading] = useState(false);
@@ -258,7 +262,13 @@ export function App() {
 
   const onResearchGap = useCallback((draft: GapResearchDraft) => {
     setGapDraft(draft);
-    setToast({ msg: `Research query ready: ${draft.query}` });
+    setExternalCaps(null);
+    setExternalError("");
+    setExternalLoading(true);
+    void api.getExternalCapabilities()
+      .then((caps) => setExternalCaps(caps))
+      .catch((e) => setExternalError((e as Error).message))
+      .finally(() => setExternalLoading(false));
   }, []);
 
   // Initial load + reload on topic switch (loadPages is keyed by topicId). Page bodies
@@ -665,6 +675,38 @@ export function App() {
             {gapDraft.context?.pagePath && <><span>Page</span><b>{gapDraft.context.pagePath}</b></>}
             {gapDraft.context?.heading && <><span>Section</span><b>{gapDraft.context.heading}</b></>}
             {gapDraft.context?.gapText && <><span>Gap</span><b>{gapDraft.context.gapText}</b></>}
+          </div>
+          <div className="gap-external">
+            {externalLoading ? (
+              <div className="gap-status"><span className="file-spin" /> Checking OpenCLI…</div>
+            ) : externalError ? (
+              <div className="gap-setup">Couldn't check OpenCLI: {externalError}</div>
+            ) : externalCaps?.setupRequired ? (
+              <div className="gap-setup">
+                {externalCaps.message}
+                {externalCaps.doctor?.output && <code>{externalCaps.doctor.output}</code>}
+              </div>
+            ) : externalCaps && !externalConsent ? (
+              <div className="gap-consent">
+                <span>External search can send this query to OpenCLI providers for this browser session.</span>
+                <button onClick={() => setExternalConsent(true)}>Enable external search</button>
+              </div>
+            ) : externalCaps ? (
+              <div className="gap-providers">
+                <div className="gap-provider-label">Available providers</div>
+                <div className="gap-provider-row">
+                  {externalCaps.providers.map((p) => (
+                    <button
+                      key={p.id}
+                      className="gap-provider"
+                      onClick={() => setToast({ msg: `${p.label} search is enabled; connector comes next.` })}
+                    >
+                      <Ic.search size={12} /> {p.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </div>
         </div>
       )}
