@@ -1,0 +1,50 @@
+// `pnpm check:opencli` — deterministic validation for Phase 15's OpenCLI connector.
+// Covers fixed command construction, shell-like query rejection, and normalization
+// against representative Reddit/Google JSON shapes. Does not require OpenCLI.
+
+import { buildOpenCliSearchCommand, normalizeOpenCliResults } from "../src/external/opencli.js";
+
+let failures = 0;
+function check(label: string, cond: boolean): void {
+  process.stdout.write(`${cond ? "  ok  " : "FAIL  "}${label}\n`);
+  if (!cond) failures++;
+}
+
+function throws(label: string, fn: () => unknown): void {
+  let ok = false;
+  try { fn(); } catch { ok = true; }
+  check(label, ok);
+}
+
+const reddit = buildOpenCliSearchCommand({ provider: "reddit", query: "Jongno Seoul dinner recommendations Reddit", limit: 5 });
+check("reddit search command is allowlisted argv", reddit.args.join("\0") === ["reddit", "search", "Jongno Seoul dinner recommendations Reddit", "--limit", "5", "-f", "json"].join("\0"));
+const google = buildOpenCliSearchCommand({ provider: "google", query: "Jongno Seoul dinner recommendations", limit: 99 });
+check("google search command clamps limit", google.args.includes("10"));
+throws("unsupported provider rejected", () => buildOpenCliSearchCommand({ provider: "bing" as never, query: "x", limit: 1 }));
+throws("shell separator rejected", () => buildOpenCliSearchCommand({ provider: "reddit", query: "dinner; rm -rf .", limit: 1 }));
+throws("subshell syntax rejected", () => buildOpenCliSearchCommand({ provider: "reddit", query: "dinner $(whoami)", limit: 1 }));
+
+const redditResults = normalizeOpenCliResults("reddit", {
+  results: [{
+    title: "Dinner in Jongno",
+    permalink: "/r/koreatravel/comments/abc/dinner/",
+    subreddit: "koreatravel",
+    author: "traveler",
+    score: 42,
+    num_comments: 11,
+    created_utc: 1710000000,
+    selftext: "Try a BBQ place near Jongno 3-ga.",
+  }],
+});
+check("reddit result normalizes title", redditResults[0]?.title === "Dinner in Jongno");
+check("reddit permalink becomes absolute", redditResults[0]?.url === "https://www.reddit.com/r/koreatravel/comments/abc/dinner/");
+check("reddit metadata normalizes", redditResults[0]?.sourceLabel === "r/koreatravel" && redditResults[0]?.comments === 11);
+
+const googleResults = normalizeOpenCliResults("google", [
+  { title: "Jongno restaurants", link: "https://example.com/jongno", displayLink: "example.com", snippet: "A list of dinner options." },
+]);
+check("google result normalizes URL", googleResults[0]?.url === "https://example.com/jongno");
+check("google source label normalizes", googleResults[0]?.sourceLabel === "example.com");
+
+process.stdout.write(`\n${failures === 0 ? "All OpenCLI connector checks passed." : `${failures} check(s) FAILED.`}\n`);
+process.exit(failures === 0 ? 0 : 1);

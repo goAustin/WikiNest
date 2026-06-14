@@ -217,6 +217,46 @@ export interface ExternalCapabilitiesResult {
   };
 }
 
+export interface ExternalSearchRequest {
+  topic: string;
+  provider: ExternalProvider;
+  query: string;
+  context?: {
+    pagePath?: string;
+    heading?: string;
+    gapText?: string;
+  };
+  limit?: number;
+}
+
+export interface ExternalSearchResult {
+  provider: ExternalProvider;
+  title: string;
+  url: string;
+  sourceLabel?: string;
+  author?: string;
+  score?: number;
+  comments?: number;
+  createdAt?: string;
+  snippet?: string;
+  raw: unknown;
+}
+
+export interface RecommendationCard {
+  id: string;
+  title: string;
+  fit: string;
+  evidence: string;
+  confidence: "low" | "medium" | "high";
+  caveats: string[];
+  sources: ExternalSearchResult[];
+}
+
+export interface ExternalSearchResponse {
+  results: ExternalSearchResult[];
+  cards: RecommendationCard[];
+}
+
 /** SSE event envelopes for the streaming operations. */
 export type StreamEvent =
   | { kind: "delta"; text: string } // query: a chunk of streamed answer

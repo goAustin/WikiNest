@@ -30,11 +30,13 @@ import { DEFAULT_MODEL, MODELS, modelById, PROVIDERS, probeLocal, type LocalProb
 import { COLLECTION_COLORS, newCollectionId, readCollections, writeCollections } from "./collections.js";
 import { readSchema, templateById, typesFromElements, writeSchema, type KnowledgeElement } from "./schema.js";
 import { recategorize as recategorizeOp } from "../ops/recategorize.js";
-import { externalCapabilities as openCliCapabilities } from "../external/opencli.js";
+import { externalCapabilities as openCliCapabilities, externalSearch as openCliSearch } from "../external/opencli.js";
 import type {
   Collection,
   CollectionsResult,
   ExternalCapabilitiesResult,
+  ExternalSearchRequest,
+  ExternalSearchResponse,
   HistoryEntry,
   IngestResultDto,
   MutationResult,
@@ -168,6 +170,11 @@ export async function listProviders(): Promise<ProvidersResult> {
 /** Read-only OpenCLI capability snapshot for Phase 15 external gap research. */
 export function externalCapabilities(): Promise<ExternalCapabilitiesResult> {
   return openCliCapabilities();
+}
+
+/** Read-only external search through the fixed OpenCLI allowlist. */
+export function externalSearch(req: ExternalSearchRequest, opts: { signal?: AbortSignal } = {}): Promise<ExternalSearchResponse> {
+  return openCliSearch(req, opts);
 }
 
 /** Load the persisted BM25 index, rebuilding it on demand if absent. */

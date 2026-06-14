@@ -19,6 +19,7 @@
     "check:schema": "tsx scripts/check-schema.ts",
     "check:skills": "tsx scripts/check-skills.ts",
     "check:gaps": "tsx scripts/check-gap-activation.ts",
+    "check:opencli": "tsx scripts/check-opencli-connector.ts",
     "typecheck": "tsc --noEmit"
   },
   "keywords": [],

@@ -126,6 +126,42 @@ export interface ExternalCapabilitiesResult {
     output?: string;
   };
 }
+export interface ExternalSearchRequest {
+  topic: string;
+  provider: ExternalProvider;
+  query: string;
+  context?: {
+    pagePath?: string;
+    heading?: string;
+    gapText?: string;
+  };
+  limit?: number;
+}
+export interface ExternalSearchResult {
+  provider: ExternalProvider;
+  title: string;
+  url: string;
+  sourceLabel?: string;
+  author?: string;
+  score?: number;
+  comments?: number;
+  createdAt?: string;
+  snippet?: string;
+  raw: unknown;
+}
+export interface RecommendationCard {
+  id: string;
+  title: string;
+  fit: string;
+  evidence: string;
+  confidence: "low" | "medium" | "high";
+  caveats: string[];
+  sources: ExternalSearchResult[];
+}
+export interface ExternalSearchResponse {
+  results: ExternalSearchResult[];
+  cards: RecommendationCard[];
+}
 
 type StreamEvent =
   | { kind: "delta"; text: string }
@@ -240,6 +276,11 @@ export function getProviders(): Promise<ProvidersResult> {
 /** Read-only OpenCLI capability snapshot for external gap research. */
 export function getExternalCapabilities(): Promise<ExternalCapabilitiesResult> {
   return getJson("/external/capabilities");
+}
+
+/** Explicit, user-triggered OpenCLI search for a gap. */
+export function externalSearch(req: ExternalSearchRequest): Promise<ExternalSearchResponse> {
+  return postJson("/external/search", req);
 }
 
 export function history(page?: string, topic: string = DEFAULT_TOPIC): Promise<{ commits: HistoryEntry[] }> {

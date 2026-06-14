@@ -7,7 +7,7 @@
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import * as core from "./core.js";
-import type { StreamEvent } from "./types.js";
+import type { ExternalProvider, StreamEvent } from "./types.js";
 
 export const DEFAULT_PORT = Number(process.env.API_PORT ?? 8787);
 
@@ -123,6 +123,32 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
   if (method === "GET" && path === "/api/external/capabilities") {
     return send(res, 200, await core.externalCapabilities());
+  }
+  if (method === "POST" && path === "/api/external/search") {
+    const body = await readJson(req);
+    const provider = str(body.provider);
+    const query = str(body.query);
+    if (!provider || !query) return send(res, 400, { error: "missing provider or query" });
+    if (provider !== "reddit" && provider !== "google") return send(res, 400, { error: "unsupported external provider" });
+    const controller = new AbortController();
+    res.on("close", () => controller.abort());
+    try {
+      const rawContext = typeof body.context === "object" && body.context ? body.context as Record<string, unknown> : {};
+      const context = {
+        ...(str(rawContext.pagePath) ? { pagePath: str(rawContext.pagePath) } : {}),
+        ...(str(rawContext.heading) ? { heading: str(rawContext.heading) } : {}),
+        ...(str(rawContext.gapText) ? { gapText: str(rawContext.gapText) } : {}),
+      };
+      return send(res, 200, await core.externalSearch({
+        topic: topicOf(body.topic),
+        provider: provider as ExternalProvider,
+        query,
+        ...(Object.keys(context).length ? { context } : {}),
+        ...(body.limit != null ? { limit: Number(body.limit) } : {}),
+      }, { signal: controller.signal }));
+    } catch (err) {
+      return send(res, 400, { error: (err as Error).message });
+    }
   }
   if (method === "GET" && path === "/api/ungeocoded") {
     return send(res, 200, await core.ungeocodedPlaces(topicOf(url.searchParams.get("topic"))));

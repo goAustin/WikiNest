@@ -57,6 +57,8 @@ export function App() {
   const [externalCaps, setExternalCaps] = useState<api.ExternalCapabilitiesResult | null>(null);
   const [externalLoading, setExternalLoading] = useState(false);
   const [externalError, setExternalError] = useState("");
+  const [externalSearching, setExternalSearching] = useState<api.ExternalProvider | null>(null);
+  const [externalResults, setExternalResults] = useState<api.ExternalSearchResult[]>([]);
 
   const [hist, setHist] = useState<HistEntry[]>([]);
   const [histLoading, setHistLoading] = useState(false);
@@ -264,12 +266,32 @@ export function App() {
     setGapDraft(draft);
     setExternalCaps(null);
     setExternalError("");
+    setExternalSearching(null);
+    setExternalResults([]);
     setExternalLoading(true);
     void api.getExternalCapabilities()
       .then((caps) => setExternalCaps(caps))
       .catch((e) => setExternalError((e as Error).message))
       .finally(() => setExternalLoading(false));
   }, []);
+
+  const runExternalSearch = useCallback((provider: api.ExternalProvider) => {
+    if (!gapDraft || externalSearching) return;
+    setExternalError("");
+    setExternalSearching(provider);
+    setExternalResults([]);
+    void api.externalSearch({
+      ...gapDraft,
+      provider,
+      limit: 5,
+    })
+      .then((r) => {
+        setExternalResults(r.results);
+        setToast({ msg: `Found ${r.results.length} ${provider} result${r.results.length === 1 ? "" : "s"}.` });
+      })
+      .catch((e) => setExternalError((e as Error).message))
+      .finally(() => setExternalSearching(null));
+  }, [gapDraft, externalSearching]);
 
   // Initial load + reload on topic switch (loadPages is keyed by topicId). Page bodies
   // are cached by path, which collides across topics (every vault has wiki/index.md), so
@@ -699,14 +721,30 @@ export function App() {
                     <button
                       key={p.id}
                       className="gap-provider"
-                      onClick={() => setToast({ msg: `${p.label} search is enabled; connector comes next.` })}
+                      disabled={!!externalSearching}
+                      onClick={() => runExternalSearch(p.id)}
                     >
-                      <Ic.search size={12} /> {p.label}
+                      {externalSearching === p.id ? <span className="file-spin" /> : <Ic.search size={12} />} {p.label}
                     </button>
                   ))}
                 </div>
               </div>
             ) : null}
+            {externalResults.length > 0 && (
+              <div className="gap-results">
+                {externalResults.map((r, i) => (
+                  <a key={`${r.provider}-${i}`} className="gap-result" href={r.url} target="_blank" rel="noopener noreferrer">
+                    <span className="gap-result-title">{r.title}</span>
+                    <span className="gap-result-meta">
+                      {r.sourceLabel ?? r.provider}
+                      {r.author ? ` · ${r.author}` : ""}
+                      {r.comments != null ? ` · ${r.comments} comments` : ""}
+                    </span>
+                    {r.snippet && <span className="gap-result-snippet">{r.snippet}</span>}
+                  </a>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
