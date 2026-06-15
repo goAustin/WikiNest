@@ -197,7 +197,7 @@ export interface ProvidersResult {
   defaultModel: string;
 }
 
-export type ExternalProvider = "reddit" | "google";
+export type ExternalProvider = "reddit" | "google" | "xiaohongshu" | "bilibili";
 
 export interface ExternalProviderCapability {
   id: ExternalProvider;

@@ -14,7 +14,7 @@ export type InlineContent = string | InlinePart[];
 /** Callout tone (Phase 6): tip = warm highlight, warn = time-sensitive, gap = missing knowledge. */
 export type FlagTone = "tip" | "warn" | "gap";
 
-export type ExternalProvider = "reddit" | "google";
+export type ExternalProvider = "reddit" | "google" | "xiaohongshu" | "bilibili";
 
 export interface ExternalSearchRequest {
   topic: string;

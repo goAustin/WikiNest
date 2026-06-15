@@ -21,6 +21,19 @@ const OPENCLI_ENV = {
   OPENCLI_WINDOW: "background",
 };
 
+const EXTERNAL_PROVIDER_COMMANDS = {
+  reddit: { label: "Reddit", command: "reddit" },
+  google: { label: "Google", command: "google" },
+  xiaohongshu: { label: "Xiaohongshu", command: "xiaohongshu" },
+  bilibili: { label: "Bilibili", command: "bilibili" },
+} as const satisfies Record<ExternalProvider, { label: string; command: string }>;
+
+export const SUPPORTED_EXTERNAL_PROVIDERS = Object.keys(EXTERNAL_PROVIDER_COMMANDS) as ExternalProvider[];
+
+export function isExternalProvider(provider: string): provider is ExternalProvider {
+  return (SUPPORTED_EXTERNAL_PROVIDERS as string[]).includes(provider);
+}
+
 function refocusLlmWiki(url: string | undefined): void {
   if (process.platform !== "darwin" || !url) return;
   let target: URL;
@@ -105,10 +118,9 @@ export async function externalCapabilities(): Promise<ExternalCapabilitiesResult
     };
   }
 
-  const found = await Promise.all([
-    providerCapability("reddit", "Reddit", ["reddit", "search", "--help"]),
-    providerCapability("google", "Google", ["google", "search", "--help"]),
-  ]);
+  const found = await Promise.all(SUPPORTED_EXTERNAL_PROVIDERS.map((id) =>
+    providerCapability(id, EXTERNAL_PROVIDER_COMMANDS[id].label, [EXTERNAL_PROVIDER_COMMANDS[id].command, "search", "--help"]),
+  ));
   const providers = found.filter((p): p is ExternalProviderCapability => !!p);
 
   if (providers.length === 0) {
@@ -154,11 +166,9 @@ function limitOf(limit: unknown): number {
 export function buildOpenCliSearchCommand(input: Pick<ExternalSearchRequest, "provider" | "query" | "limit">): OpenCliCommand {
   const query = assertSafeQuery(input.query);
   const limit = limitOf(input.limit);
-  if (input.provider === "reddit") {
-    return { kind: "search", provider: "reddit", limit, args: ["reddit", "search", query, "--limit", String(limit), "-f", "json", ...BACKGROUND_WINDOW_ARGS] };
-  }
-  if (input.provider === "google") {
-    return { kind: "search", provider: "google", limit, args: ["google", "search", query, "--limit", String(limit), "-f", "json", ...BACKGROUND_WINDOW_ARGS] };
+  if (isExternalProvider(input.provider)) {
+    const command = EXTERNAL_PROVIDER_COMMANDS[input.provider].command;
+    return { kind: "search", provider: input.provider, limit, args: [command, "search", query, "--limit", String(limit), "-f", "json", ...BACKGROUND_WINDOW_ARGS] };
   }
   throw new Error("unsupported external provider");
 }
@@ -216,7 +226,7 @@ function sourceLabel(provider: ExternalProvider, obj: Record<string, unknown>): 
     const subreddit = firstString(obj.subreddit, obj.subreddit_name_prefixed, get(obj, "data.subreddit"));
     return subreddit ? (subreddit.startsWith("r/") ? subreddit : `r/${subreddit}`) : "Reddit";
   }
-  return firstString(obj.displayLink, obj.source, obj.site, obj.domain) ?? "Google";
+  return firstString(obj.displayLink, obj.source, obj.site, obj.domain) ?? EXTERNAL_PROVIDER_COMMANDS[provider].label;
 }
 
 function normalizeOne(provider: ExternalProvider, raw: unknown): ExternalSearchResult | null {
@@ -226,7 +236,7 @@ function normalizeOne(provider: ExternalProvider, raw: unknown): ExternalSearchR
   const title = firstString(data.title, data.name, data.headline, data.text, data.body);
   const url = firstString(data.url, data.link, data.permalink, data.href, get(data, "post.url"));
   if (!title || !url) return null;
-  const created = firstString(data.createdAt, data.created_at, data.date, data.timestamp) ??
+  const created = firstString(data.createdAt, data.created_at, data.publishedAt, data.published_at, data.date, data.timestamp) ??
     (firstNumber(data.created_utc, data.created) ? new Date(firstNumber(data.created_utc, data.created)! * 1000).toISOString() : undefined);
   return {
     provider,
@@ -234,7 +244,7 @@ function normalizeOne(provider: ExternalProvider, raw: unknown): ExternalSearchR
     url: url.startsWith("/") && provider === "reddit" ? `https://www.reddit.com${url}` : url,
     ...(sourceLabel(provider, data) ? { sourceLabel: sourceLabel(provider, data) } : {}),
     ...(firstString(data.author, data.user, data.username, get(data, "author.name")) ? { author: firstString(data.author, data.user, data.username, get(data, "author.name")) } : {}),
-    ...(firstNumber(data.score, data.ups, data.points) != null ? { score: firstNumber(data.score, data.ups, data.points) } : {}),
+    ...(firstNumber(data.score, data.ups, data.points, data.likes) != null ? { score: firstNumber(data.score, data.ups, data.points, data.likes) } : {}),
     ...(firstNumber(data.comments, data.num_comments, data.comment_count, data.replies) != null ? { comments: firstNumber(data.comments, data.num_comments, data.comment_count, data.replies) } : {}),
     ...(created ? { createdAt: created } : {}),
     ...(firstString(data.snippet, data.description, data.selftext, data.summary, data.content) ? { snippet: firstString(data.snippet, data.description, data.selftext, data.summary, data.content) } : {}),

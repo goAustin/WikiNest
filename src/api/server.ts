@@ -7,6 +7,7 @@
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import * as core from "./core.js";
+import { isExternalProvider } from "../external/opencli.js";
 import type { ExternalProvider, RecommendationCard, StreamEvent } from "./types.js";
 
 export const DEFAULT_PORT = Number(process.env.API_PORT ?? 8787);
@@ -141,7 +142,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const provider = str(body.provider);
     const query = str(body.query);
     if (!provider || !query) return send(res, 400, { error: "missing provider or query" });
-    if (provider !== "reddit" && provider !== "google") return send(res, 400, { error: "unsupported external provider" });
+    if (!isExternalProvider(provider)) return send(res, 400, { error: "unsupported external provider" });
     const controller = new AbortController();
     res.on("close", () => controller.abort());
     try {
@@ -174,7 +175,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
         emit({ kind: "error", message: "missing provider or query" });
         return close();
       }
-      if (provider !== "reddit" && provider !== "google") {
+      if (!isExternalProvider(provider)) {
         emit({ kind: "error", message: "unsupported external provider" });
         return close();
       }

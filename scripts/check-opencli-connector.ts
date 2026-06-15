@@ -23,6 +23,10 @@ check("reddit search command is allowlisted argv", reddit.args.join("\0") === ["
 const google = buildOpenCliSearchCommand({ provider: "google", query: "Jongno Seoul dinner", limit: 99 });
 check("google search command clamps limit", google.args.includes("10"));
 check("google search command opens in background", google.args.slice(-2).join(" ") === "--window background");
+const xiaohongshu = buildOpenCliSearchCommand({ provider: "xiaohongshu", query: "Jongno Seoul dinner", limit: 3 });
+check("xiaohongshu search command is allowlisted argv", xiaohongshu.args.join("\0") === ["xiaohongshu", "search", "Jongno Seoul dinner", "--limit", "3", "-f", "json", "--window", "background"].join("\0"));
+const bilibili = buildOpenCliSearchCommand({ provider: "bilibili", query: "Jongno Seoul dinner", limit: 2 });
+check("bilibili search command is allowlisted argv", bilibili.args.join("\0") === ["bilibili", "search", "Jongno Seoul dinner", "--limit", "2", "-f", "json", "--window", "background"].join("\0"));
 throws("unsupported provider rejected", () => buildOpenCliSearchCommand({ provider: "bing" as never, query: "x", limit: 1 }));
 throws("shell separator rejected", () => buildOpenCliSearchCommand({ provider: "reddit", query: "dinner; rm -rf .", limit: 1 }));
 throws("subshell syntax rejected", () => buildOpenCliSearchCommand({ provider: "reddit", query: "dinner $(whoami)", limit: 1 }));
@@ -48,6 +52,18 @@ const googleResults = normalizeOpenCliResults("google", [
 ]);
 check("google result normalizes URL", googleResults[0]?.url === "https://example.com/jongno");
 check("google source label normalizes", googleResults[0]?.sourceLabel === "example.com");
+
+const xiaohongshuResults = normalizeOpenCliResults("xiaohongshu", [
+  { title: "Jongno dinner note", url: "https://www.xiaohongshu.com/explore/abc", author: "local", likes: 12, published_at: "2026-06-01", description: "Dinner note." },
+]);
+check("xiaohongshu result normalizes URL", xiaohongshuResults[0]?.url === "https://www.xiaohongshu.com/explore/abc");
+check("xiaohongshu metadata normalizes", xiaohongshuResults[0]?.sourceLabel === "Xiaohongshu" && xiaohongshuResults[0]?.score === 12 && xiaohongshuResults[0]?.createdAt === "2026-06-01");
+
+const bilibiliResults = normalizeOpenCliResults("bilibili", [
+  { title: "Jongno dinner video", url: "https://www.bilibili.com/video/BV123", author: "creator", score: 88 },
+]);
+check("bilibili result normalizes URL", bilibiliResults[0]?.url === "https://www.bilibili.com/video/BV123");
+check("bilibili source label normalizes", bilibiliResults[0]?.sourceLabel === "Bilibili");
 
 const cards = cardsFromModelJson({
   cards: [{

@@ -4,7 +4,8 @@
 
 Add a read-only external research flow that helps fill explicit wiki gaps, using
 OpenCLI as the v1 acquisition layer. For the "Seoul in 3 Days" example, a Day 1
-dinner Gap can trigger an approved OpenCLI search against Reddit or Google, show
+dinner Gap can trigger an approved OpenCLI search against Reddit, Google,
+Xiaohongshu, or Bilibili, show
 ranked recommendation cards, and let the user file selected findings back as a
 normal raw source plus wiki summary.
 
@@ -33,6 +34,8 @@ knowledge.
 - Show available providers from OpenCLI capability checks:
   - `reddit`
   - `google`, if `opencli google search` is installed and available
+  - `xiaohongshu`, if `opencli xiaohongshu search` is installed and available
+  - `bilibili`, if `opencli bilibili search` is installed and available
 - If OpenCLI is missing or `opencli doctor` indicates browser-backed adapters are
   unavailable, show a setup message instead of attempting search.
 - External search remains explicitly user-triggered; no automatic background
@@ -46,6 +49,10 @@ knowledge.
   - Reddit search: `opencli reddit search <query> --limit <n> -f json`
   - Reddit thread expansion: `opencli reddit read <post-url-or-id> --depth 2 -f json`
   - Google search: `opencli google search <query> --limit <n> -f json`, only if
+    present in the OpenCLI registry
+  - Xiaohongshu search: `opencli xiaohongshu search <query> --limit <n> -f json`,
+    only if present in the OpenCLI registry
+  - Bilibili search: `opencli bilibili search <query> --limit <n> -f json`, only if
     present in the OpenCLI registry
 - Normalize command output into a common `ExternalSearchResult` shape:
   - `provider`
@@ -129,7 +136,7 @@ knowledge.
 Add server/client types equivalent to:
 
 ```ts
-type ExternalProvider = "reddit" | "google";
+type ExternalProvider = "reddit" | "google" | "xiaohongshu" | "bilibili";
 
 interface ExternalSearchRequest {
   topic: string;
