@@ -4,12 +4,13 @@ import { Ic } from "./icons";
 import { uploadFiles } from "../api/client";
 import type { IngestResultDto } from "../api/client";
 import type { HistEntry, Model, Provider } from "../types";
+import { useLocale } from "../i18n";
 
 /** Compact human-readable file size for the queue list. */
-function fmtSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+function fmtSize(bytes: number, t: (key: string, params?: Record<string, string | number>) => string): string {
+  if (bytes < 1024) return t("{{n}} B", { n: bytes });
+  if (bytes < 1024 * 1024) return t("{{n}} KB", { n: (bytes / 1024).toFixed(0) });
+  return t("{{n}} MB", { n: (bytes / 1024 / 1024).toFixed(1) });
 }
 
 // ---- Ingest: source -> integrate -> touched pages ----
@@ -48,6 +49,7 @@ export function IngestModal({
    *  when an OpenAI/MiniMax key is configured. */
   chatModel?: Model;
 }) {
+  const { t } = useLocale();
   const [phase, setPhase] = useState<"drop" | "working" | "done" | "error">("drop");
   const [hot, setHot] = useState(false);
   const [src, setSrc] = useState("");
@@ -61,7 +63,7 @@ export function IngestModal({
   const fileInput = useRef<HTMLInputElement>(null);
   const ctrl = useRef<AbortController | null>(null);
 
-  const steps = ["Reading the source", "Integrating into the wiki", "Committing the change"];
+  const steps = [t("Reading the source"), t("Integrating into the wiki"), t("Committing the change")];
 
   // Elapsed-time ticker while working, so a slow-but-live ingest reads as "working",
   // not "stuck" (this replaces the old fake step-cycler).
@@ -93,7 +95,7 @@ export function IngestModal({
     const r = await runIngest(sources, { signal: controller.signal, onEvent: onAgentEvent });
     if (controller.signal.aborted) return; // cancelled — already left the working phase
     if (!r.committed) {
-      setErr(`Nothing was committed (${r.terminal}) — the wiki is unchanged.`);
+      setErr(t("Nothing was committed ({{reason}}) — the wiki is unchanged.", { reason: r.terminal }));
       setPhase("error");
       return;
     }
@@ -196,9 +198,9 @@ export function IngestModal({
         <div className="modal-head">
           <div className="mh-ic"><Ic.plus size={19} /></div>
           <div>
-            <div className="modal-title">Add a source</div>
+            <div className="modal-title">{t("Add a source")}</div>
             <div className="modal-sub">
-              {phase === "done" ? "Integrated — one undoable change." : "Drop one or more files, or paste a URL / local path. The wiki reads it and updates affected pages."}
+              {phase === "done" ? t("Integrated — one undoable change.") : t("Drop one or more files, or paste a URL / local path. The wiki reads it and updates affected pages.")}
             </div>
           </div>
           <button className="icon-btn modal-x" onClick={onClose}><Ic.x size={17} /></button>
@@ -215,8 +217,8 @@ export function IngestModal({
                 role="button"
               >
                 <div className="dz-ic"><Ic.upload /></div>
-                <div className="dz-title">{files.length > 0 ? `Add more, or click to choose` : `Drop files, or click to choose`}</div>
-                <div className="dz-sub">PDF, Office docs, images, <span style={{ fontFamily: "var(--mono)" }}>.md</span>, and more · drop several to batch as one source · processed locally</div>
+                <div className="dz-title">{files.length > 0 ? t("Add more, or click to choose") : t("Drop files, or click to choose")}</div>
+                <div className="dz-sub">{t("PDF, Office docs, images, ")}<span style={{ fontFamily: "var(--mono)" }}>.md</span>{t(", and more · drop several to batch as one source · processed locally")}</div>
               </div>
               <input
                 ref={fileInput}
@@ -236,18 +238,18 @@ export function IngestModal({
                 <>
                   <div className="file-queue">
                     <div className="fq-head">
-                      Queued · {files.length} {files.length === 1 ? "file" : "files"}
+                      {t("Queued · {{n}} file{{plural}}", { n: files.length, plural: files.length === 1 ? "" : "s" })}
                     </div>
                     {files.map((f, i) => (
                       <div key={i} className="fq-item">
                         <Ic.file size={13} style={{ color: "var(--ink-faint)", flex: "none" }} />
                         <span className="fq-name" title={f.name}>{f.name}</span>
-                        <span className="fq-size">{fmtSize(f.size)}</span>
+                        <span className="fq-size">{fmtSize(f.size, t)}</span>
                         <button
                           className="fq-rm"
                           type="button"
-                          aria-label={`Remove ${f.name}`}
-                          title="Remove from queue"
+                          aria-label={t("Remove {{name}}", { name: f.name })}
+                          title={t("Remove from queue")}
                           onClick={() => removeFile(i)}
                         >
                           <Ic.x size={12} />
@@ -257,10 +259,10 @@ export function IngestModal({
                   </div>
                   <div className="modal-foot">
                     <button className="btn" onClick={() => setFiles([])} disabled={files.length === 0}>
-                      Clear
+                      {t("Clear")}
                     </button>
                     <button className="btn primary" onClick={() => void beginFiles(files)}>
-                      Ingest {files.length} {files.length === 1 ? "file" : "files"}
+                      {t("Ingest {{n}} file{{plural}}", { n: files.length, plural: files.length === 1 ? "" : "s" })}
                     </button>
                   </div>
                 </>
@@ -268,7 +270,7 @@ export function IngestModal({
                 <div className="chat-input" style={{ marginTop: 14 }}>
                   <input
                     value={src}
-                    placeholder="https://…  or  /path/to/report.pdf"
+                    placeholder={t("https://…  or  /path/to/report.pdf")}
                     spellCheck={false}
                     onChange={(e) => setSrc(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && begin(src)}
@@ -283,7 +285,7 @@ export function IngestModal({
                   (registry `ingest:true`), plus the always-available current chat model. */}
               {(models.length > 0 || chatModel) && (
                 <div className="ingest-model">
-                  <span className="im-label">Model</span>
+                  <span className="im-label">{t("Model")}</span>
                   <div className="im-opts">
                     {models.map((m) => {
                       const p = providers.find((pp) => pp.id === m.provider);
@@ -294,12 +296,12 @@ export function IngestModal({
                           type="button"
                           className={"im-opt" + (m.id === activeId ? " on" : "")}
                           disabled={off}
-                          title={off ? (p?.envKey ? `Set ${p.envKey} to enable ${p?.label ?? m.provider}` : `${p?.label ?? m.provider} is offline — start it to enable`) : m.name}
+                          title={off ? (p?.envKey ? t("Set {{key}} to enable {{label}}", { key: p.envKey, label: p?.label ?? m.provider }) : t("{{label}} is offline — start it to enable", { label: p?.label ?? m.provider })) : m.name}
                           onClick={() => onPick(m.id)}
                         >
                           <span className="pmono" style={!off && p ? { background: p.color } : {}}>{p?.mono ?? "+"}</span>
                           {m.name}
-                          {off && <span className="im-need">{p?.envKey ? `set ${p.envKey}` : "offline"}</span>}
+                          {off && <span className="im-need">{p?.envKey ? t("set {{key}}", { key: p.envKey }) : t("offline")}</span>}
                         </button>
                       );
                     })}
@@ -312,11 +314,11 @@ export function IngestModal({
                         <button
                           type="button"
                           className={"im-opt" + (activeId ? "" : " on")}
-                          title={`Use your current chat model (${chatModel.name}) for ingest`}
+                          title={t("Use your current chat model ({{name}}) for ingest", { name: chatModel.name })}
                           onClick={() => onPick("")}
                         >
                           <span className="pmono" style={p ? { background: p.color } : {}}>{p?.mono ?? "+"}</span>
-                          Current chat model
+                          {t("Current chat model")}
                           <span className="im-need">{chatModel.name}</span>
                         </button>
                       );
@@ -333,12 +335,12 @@ export function IngestModal({
                 <div className="ingest-file">{files.length > 1 ? `${files.length}×` : "SRC"}</div>
                 <div>
                   <div className="ingest-name" style={{ wordBreak: "break-all" }}>
-                    {src || "source"}
+                    {src || t("source")}
                     {files.length > 1 && (
-                      <span className="ingest-more"> +{files.length - 1} more</span>
+                      <span className="ingest-more">{t("+{{n}} more", { n: files.length - 1 })}</span>
                     )}
                   </div>
-                  <div className="ingest-meta">working · {elapsed}s</div>
+                  <div className="ingest-meta">{t("working · {{n}}s", { n: elapsed })}</div>
                 </div>
               </div>
               <div style={{ marginTop: 8 }}>
@@ -352,7 +354,7 @@ export function IngestModal({
                 ))}
               </div>
               <div className="modal-foot">
-                <button className="btn" onClick={cancel}>Cancel</button>
+                <button className="btn" onClick={cancel}>{t("Cancel")}</button>
               </div>
             </div>
           )}
@@ -360,7 +362,7 @@ export function IngestModal({
           {phase === "done" && result && (
             <div>
               <div className="step-line done" style={{ color: "#3f7d5a", fontWeight: 500, marginBottom: 6 }}>
-                <Ic.check className="ic" size={17} /> Integrated · touched {result.touched.length} {result.touched.length === 1 ? "file" : "files"}
+                <Ic.check className="ic" size={17} /> {t("Integrated · touched {{n}} file{{plural}}", { n: result.touched.length, plural: result.touched.length === 1 ? "" : "s" })}
               </div>
               <div className="touched">
                 {result.touched.map((path, i) => {
@@ -379,7 +381,7 @@ export function IngestModal({
                   {result.rawPaths!.map((rp, i) => (
                     <button key={i} className="raw-captured" onClick={() => { nav(rp); onClose(); }}>
                       <Ic.file size={13} />
-                      <span>Source captured to <span className="raw-path">{rp}</span></span>
+                      <span>{t("Source captured to {{path}}", { path: rp })}</span>
                       <Ic.chevR style={{ marginLeft: "auto", color: "var(--ink-faint)" }} />
                     </button>
                   ))}
@@ -387,12 +389,12 @@ export function IngestModal({
               ) : result.rawPath && (
                 <button className="raw-captured" onClick={() => { nav(result.rawPath!); onClose(); }}>
                   <Ic.file size={13} />
-                  <span>Source captured to <span className="raw-path">{result.rawPath}</span></span>
+                  <span>{t("Source captured to {{path}}", { path: result.rawPath })}</span>
                   <Ic.chevR style={{ marginLeft: "auto", color: "var(--ink-faint)" }} />
                 </button>
               )}
               <div className="modal-foot">
-                <button className="btn primary" onClick={onClose}>Done</button>
+                <button className="btn primary" onClick={onClose}>{t("Done")}</button>
               </div>
             </div>
           )}
@@ -404,8 +406,8 @@ export function IngestModal({
                 <span className="a-text" style={{ fontSize: 15 }}>{err}</span>
               </div>
               <div className="modal-foot">
-                <button className="btn" onClick={() => { setPhase("drop"); setErr(""); }}>Try another</button>
-                <button className="btn primary" onClick={onClose}>Close</button>
+                <button className="btn" onClick={() => { setPhase("drop"); setErr(""); }}>{t("Try another")}</button>
+                <button className="btn primary" onClick={onClose}>{t("Close")}</button>
               </div>
             </div>
           )}
@@ -434,28 +436,29 @@ export function HistoryModal({
   /** Whether a page is open to scope to (false → only "All changes" is offered). */
   canScopePage: boolean;
 }) {
+  const { t } = useLocale();
   return (
     <div className="scrim" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div className="mh-ic"><Ic.clock size={19} /></div>
           <div>
-            <div className="modal-title">History</div>
-            <div className="modal-sub">Every change is one step, and any step can be undone.</div>
+            <div className="modal-title">{t("History")}</div>
+            <div className="modal-sub">{t("Every change is one step, and any step can be undone.")}</div>
           </div>
           <button className="icon-btn modal-x" onClick={onClose}><Ic.x size={17} /></button>
         </div>
         {canScopePage && (
           <div className="hist-scope">
-            <button className={"hist-pill" + (scope === "all" ? " on" : "")} onClick={() => onScope("all")}>All changes</button>
-            <button className={"hist-pill" + (scope === "page" ? " on" : "")} onClick={() => onScope("page")}>This page</button>
+            <button className={"hist-pill" + (scope === "all" ? " on" : "")} onClick={() => onScope("all")}>{t("All changes")}</button>
+            <button className={"hist-pill" + (scope === "page" ? " on" : "")} onClick={() => onScope("page")}>{t("This page")}</button>
           </div>
         )}
         <div className="modal-body" style={{ maxHeight: 420, overflowY: "auto" }}>
-          {loading && <div className="hist-when" style={{ padding: "8px 4px" }}>Loading…</div>}
+          {loading && <div className="hist-when" style={{ padding: "8px 4px" }}>{t("Loading…")}</div>}
           {!loading && items.length === 0 && (
             <div className="hist-when" style={{ padding: "8px 4px" }}>
-              {scope === "page" ? "No changes to this page yet." : "No history yet."}
+              {scope === "page" ? t("No changes to this page yet.") : t("No history yet.")}
             </div>
           )}
           {items.map((h, i) => (
@@ -475,7 +478,7 @@ export function HistoryModal({
                   Only the baseline (last item in the all-changes view) is excluded. */}
               {(scope === "page" || i < items.length - 1) && (
                 <button className="hist-undo" onClick={() => onUndo(h.oid)}>
-                  <Ic.undo size={13} style={{ verticalAlign: -2, marginRight: 3 }} />Undo
+                  <Ic.undo size={13} style={{ verticalAlign: -2, marginRight: 3 }} />{t("Undo")}
                 </button>
               )}
             </div>
@@ -504,16 +507,16 @@ export function DownloadModal({
   reachable: boolean;
   onClose: () => void;
 }) {
+  const { t } = useLocale();
   return (
     <div className="scrim" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div className="mh-ic"><Ic.download size={19} /></div>
           <div>
-            <div className="modal-title">Download {name}</div>
+            <div className="modal-title">{t("Download {{name}}", { name })}</div>
             <div className="modal-sub">
-              {name} runs locally through {providerLabel} — an optional, free download. Set it up
-              once and it'll light up here automatically.
+              {t("{{name}} runs locally through {{provider}} — an optional, free download. Set it up once and it'll light up here automatically.", { name, provider: providerLabel })}
             </div>
           </div>
           <button className="icon-btn modal-x" onClick={onClose}><Ic.x size={17} /></button>
@@ -522,23 +525,22 @@ export function DownloadModal({
           <ol className="dl-steps">
             {!reachable && (
               <li>
-                <span>Install Ollama (one time):</span>
+                <span>{t("Install Ollama (one time):")}</span>
                 <a className="dl-link" href="https://ollama.com/download" target="_blank" rel="noreferrer">
                   ollama.com/download <Ic.arrow size={13} />
                 </a>
               </li>
             )}
             <li>
-              <span>{reachable ? "Ollama is running. Pull the model:" : "Then pull the model:"}</span>
+              <span>{reachable ? t("Ollama is running. Pull the model:") : t("Then pull the model:")}</span>
               <code className="dl-cmd">ollama pull {modelId}</code>
             </li>
           </ol>
           <div className="dl-note">
-            <Ic.spark size={13} /> Leave this open — {name} becomes selectable here the moment the
-            download finishes. Nothing else to click.
+            <Ic.spark size={13} /> {t("Leave this open — {{name}} becomes selectable here the moment the download finishes. Nothing else to click.", { name })}
           </div>
           <div className="modal-foot">
-            <button className="btn primary" onClick={onClose}>Done</button>
+            <button className="btn primary" onClick={onClose}>{t("Done")}</button>
           </div>
         </div>
       </div>

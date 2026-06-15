@@ -10,6 +10,7 @@ import { exportPlanToExcel } from "../lib/exportPlan";
 import { buildGapResearchDraft } from "../lib/gapResearch";
 import { RealMap } from "./RealMap";
 import type { Block as BlockT, Ctx, ExternalSearchResult, GapResearchDraft, InlineContent, PreviewEntry, TripMapData } from "../types";
+import { useLocale } from "../i18n";
 
 function sameGapDraft(a: GapResearchDraft | null, b: GapResearchDraft): boolean {
   if (!a) return false;
@@ -19,15 +20,16 @@ function sameGapDraft(a: GapResearchDraft | null, b: GapResearchDraft): boolean 
     && (a.context?.gapText ?? "") === (b.context?.gapText ?? "");
 }
 
-function sourceMeta(source: ExternalSearchResult): string {
+function sourceMeta(source: ExternalSearchResult, t: (key: string, params?: Record<string, string | number>) => string): string {
   const parts = [source.sourceLabel ?? source.provider];
   if (source.author) parts.push(source.author);
-  if (source.comments != null) parts.push(`${source.comments} comments`);
-  if (source.score != null) parts.push(`${source.score} score`);
+  if (source.comments != null) parts.push(t("{{comments}} comments", { comments: source.comments }));
+  if (source.score != null) parts.push(t("{{score}} score", { score: source.score }));
   return parts.join(" · ");
 }
 
 function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }) {
+  const { t } = useLocale();
   const review = ctx.gapResearch?.review;
   if (!review || !sameGapDraft(review.draft, draft)) return null;
   const selectedCount = review.selectedIds.size;
@@ -44,12 +46,12 @@ function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }
         <div className="gap-progress">
           <div className={"gap-progress-bar" + (review.filing ? "" : " indeterminate")} style={review.filing ? { width: `${review.filingProgress}%` } : undefined} />
           <span className="gap-progress-label">
-            {review.loading ? "Checking OpenCLI..." : review.searching ? `Searching ${review.searching}...` : review.filing ? review.filingLabel : ""}
+            {review.loading ? t("Checking OpenCLI...") : review.searching ? t("Searching {{provider}}...", { provider: review.searching }) : review.filing ? review.filingLabel : ""}
           </span>
         </div>
       )}
       <label className="gap-draft-query">
-        <span>Search query</span>
+        <span>{t("Search query")}</span>
         <input
           value={query}
           disabled={busy}
@@ -57,17 +59,17 @@ function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }
         />
       </label>
       <div className="gap-draft-meta">
-        <span>Topic</span><b>{draft.topic}</b>
-        {draft.context?.pagePath && <><span>Page</span><b>{draft.context.pagePath}</b></>}
-        {draft.context?.heading && <><span>Section</span><b>{draft.context.heading}</b></>}
+        <span>{t("Topic")}</span><b>{draft.topic}</b>
+        {draft.context?.pagePath && <><span>{t("Page")}</span><b>{draft.context.pagePath}</b></>}
+        {draft.context?.heading && <><span>{t("Section")}</span><b>{draft.context.heading}</b></>}
       </div>
       {review.models.length > 0 && (
         <div className="gap-models">
           <div className="gap-model-head">
-            <span>Research LLM</span>
-            <b>{activeModel ? activeModel.name : review.activeModel || "Default model"}</b>
+            <span>{t("Research LLM")}</span>
+            <b>{activeModel ? activeModel.name : review.activeModel || t("Default model")}</b>
           </div>
-          <div className="gap-model-row" role="group" aria-label="Research LLM">
+          <div className="gap-model-row" role="group" aria-label={t("Research LLM")}>
             {review.models.map((m) => {
               const p = providerFor(m.provider);
               const providerUnavailable = !!p?.envKey && p.configured === false;
@@ -82,9 +84,9 @@ function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }
                   disabled={disabled}
                   aria-pressed={active}
                   title={
-                    providerUnavailable ? `Set ${p?.envKey} to enable ${p?.label ?? m.provider}`
-                    : needsDownload ? `${m.name} isn't downloaded yet - click for setup`
-                    : `Use ${m.name} for research`
+                    providerUnavailable ? t("Set {{key}} to enable {{label}}", { key: p?.envKey ?? "", label: p?.label ?? m.provider })
+                    : needsDownload ? t("{{name}} isn't downloaded yet - click for setup", { name: m.name })
+                    : t("Use {{name}} for research", { name: m.name })
                   }
                   onClick={() => {
                     if (providerUnavailable || busy) return;
@@ -95,7 +97,7 @@ function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }
                   <span className="gap-model-mono" style={p ? { background: p.color } : undefined}>{p?.mono ?? "+"}</span>
                   <span className="gap-model-name">{m.name}</span>
                   {active && <Ic.check size={12} />}
-                  {needsDownload && <span className="gap-model-tag">Download</span>}
+                  {needsDownload && <span className="gap-model-tag">{t("Download")}</span>}
                 </button>
               );
             })}
@@ -105,8 +107,8 @@ function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }
       <div className="gap-external">
         {!review.consent ? (
           <div className="gap-consent">
-            <span>External search can send this query to OpenCLI providers for this browser session.</span>
-            <button type="button" onClick={review.onConsent}>Enable external search</button>
+            <span>{t("External search can send this query to OpenCLI providers for this browser session.")}</span>
+            <button type="button" onClick={review.onConsent}>{t("Enable external search")}</button>
           </div>
         ) : review.loading ? null : review.error ? (
           <div className="gap-setup">{review.error}</div>
@@ -117,7 +119,7 @@ function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }
           </div>
         ) : review.caps ? (
           <div className="gap-providers">
-            <div className="gap-provider-label">Available providers</div>
+            <div className="gap-provider-label">{t("Available providers")}</div>
             <div className="gap-provider-row">
               {review.caps.providers.map((p) => (
                 <button
@@ -155,14 +157,14 @@ function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }
                   <div className="gap-card-evidence">{card.evidence}</div>
                   {card.caveats.length > 0 && <div className="gap-card-caveat">{card.caveats.join(" ")}</div>}
                   <button type="button" className="gap-evidence-toggle" onClick={() => review.onToggleEvidence(card.id)}>
-                    <Ic.link size={12} /> {expanded ? "Hide evidence" : "Show evidence"}
+                    <Ic.link size={12} /> {expanded ? t("Hide evidence") : t("Show evidence")}
                   </button>
                   {expanded && (
                     <div className="gap-evidence-drawer">
                       {card.sources.map((s, i) => (
                         <a key={`${s.url}-${i}`} className="gap-evidence-source" href={s.url} target="_blank" rel="noopener noreferrer">
                           <span className="gap-result-title">{s.title}</span>
-                          <span className="gap-result-meta">{sourceMeta(s)}</span>
+                          <span className="gap-result-meta">{sourceMeta(s, t)}</span>
                           {s.snippet && <span className="gap-result-snippet">{s.snippet}</span>}
                         </a>
                       ))}
@@ -176,7 +178,7 @@ function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }
       </div>
       <div className="gap-review-actions">
         <button type="button" className="gap-action primary" disabled={!selectedCount || review.filing} onClick={review.onFileSelected}>
-          {review.filing ? <><span className="file-spin" /> Filing...</> : <>File selected findings{selectedCount ? ` (${selectedCount})` : ""}</>}
+          {review.filing ? <><span className="file-spin" /> {t("Filing...")}</> : <>{selectedCount ? t("File selected findings ({{n}})", { n: selectedCount }) : t("File selected findings")}</>}
         </button>
         <button
           type="button"
@@ -184,12 +186,12 @@ function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }
           disabled={!canSearchAgain}
           onClick={() => review.provider && review.onSearch(review.provider)}
         >
-          Search again
+          {t("Search again")}
         </button>
         {review.onRevisePlan && (
-          <button type="button" className="gap-action" disabled={busy} onClick={review.onRevisePlan}>Revise plan with new research</button>
+          <button type="button" className="gap-action" disabled={busy} onClick={review.onRevisePlan}>{t("Revise plan with new research")}</button>
         )}
-        <button type="button" className="gap-action quiet" onClick={review.onDismiss}>Dismiss</button>
+        <button type="button" className="gap-action quiet" onClick={review.onDismiss}>{t("Dismiss")}</button>
       </div>
     </div>
   );
@@ -246,10 +248,11 @@ export function Citation({ ref_, ctx }: { ref_: string; ctx: Ctx }) {
 
 // ---- hover preview card ----
 export function PreviewCard({ data }: { data: { entry: PreviewEntry; rect: DOMRect } | null }) {
+  const { t } = useLocale();
   const [shown, setShown] = useState(false);
   useEffect(() => {
-    const t = setTimeout(() => setShown(true), 10);
-    return () => clearTimeout(t);
+    const timeout = setTimeout(() => setShown(true), 10);
+    return () => clearTimeout(timeout);
   }, []);
   if (!data) return null;
   const { entry, rect } = data;
@@ -259,7 +262,7 @@ export function PreviewCard({ data }: { data: { entry: PreviewEntry; rect: DOMRe
   if (left + 280 > window.innerWidth - 16) left = window.innerWidth - 296;
   return (
     <div className={"preview" + (shown ? " show" : "")} style={{ top, left }}>
-      <div className="pv-kind">{kindLabel(entry.kind)}</div>
+      <div className="pv-kind">{kindLabel(entry.kind, t)}</div>
       <div className="pv-title">{entry.title}</div>
       {entry.summary && <div className="pv-sum">{entry.summary}</div>}
       <div className="pv-path">{entry.path}</div>
@@ -267,15 +270,15 @@ export function PreviewCard({ data }: { data: { entry: PreviewEntry; rect: DOMRe
   );
 }
 
-function kindLabel(kind: string): string {
+function kindLabel(kind: string, t: (key: string, params?: Record<string, string | number>) => string): string {
   switch (kind) {
-    case "answer": return "Filed answer";
-    case "source": return "Source";
-    case "index": return "Index";
-    case "page": return "Page";
+    case "answer": return t("Filed answer");
+    case "source": return t("Source");
+    case "index": return t("Index");
+    case "page": return t("Page");
     // A schema type id ("entity", "location", …) is its own singular label — just
     // capitalized — so custom taxonomies need no label plumbing here.
-    default: return kind ? kind.charAt(0).toUpperCase() + kind.slice(1) : "Page";
+    default: return kind ? kind.charAt(0).toUpperCase() + kind.slice(1) : t("Page");
   }
 }
 
@@ -297,12 +300,12 @@ function kindIcon(kind: string): Icon {
 // stay reachable from the sidebar instead of only via links/collections/search.
 // Schema groups are the user's defined KNOWLEDGE elements, so they render even while
 // empty (`always`) — a fresh vault shows its structure; engine groups appear on use.
-function buildGroups(types: TopicType[]): { label: string; kinds: string[]; always: boolean }[] {
+function buildGroups(types: TopicType[], tr: (key: string) => string): { label: string; kinds: string[]; always: boolean }[] {
   return [
     ...types.map((t) => ({ label: t.label, kinds: [t.id], always: true })),
-    { label: "Filed answers", kinds: ["answer"], always: false },
-    { label: "Plans", kinds: ["plan"], always: false },
-    { label: "Pages", kinds: ["page"], always: false },
+    { label: tr("Filed answers"), kinds: ["answer"], always: false },
+    { label: tr("Plans"), kinds: ["plan"], always: false },
+    { label: tr("Pages"), kinds: ["page"], always: false },
   ];
 }
 
@@ -328,6 +331,7 @@ function PageRow({
   onRemove?: (path: string) => void;
   onRename?: (path: string, name: string) => void;
 }) {
+  const { t } = useLocale();
   const IconC = kindIcon(p.kind);
   const canDrag = !!drag && drag.enabled;
   const [editing, setEditing] = useState(false);
@@ -367,8 +371,8 @@ function PageRow({
         {IconC({ className: "ic", size: 16 })}
         <span>{p.group === "raw" ? stem : p.title}</span>
       </button>
-      {onRemove && <button className="row-remove" title="Remove from collection" onClick={() => onRemove(p.path)}><Ic.x size={13} /></button>}
-      {onRename && <button className="row-rename" title="Rename source file" onClick={() => { setName(stem); setEditing(true); }}><Ic.pencil size={12} /></button>}
+      {onRemove && <button className="row-remove" title={t("Remove from collection")} onClick={() => onRemove(p.path)}><Ic.x size={13} /></button>}
+      {onRename && <button className="row-rename" title={t("Rename source file")} onClick={() => { setName(stem); setEditing(true); }}><Ic.pencil size={12} /></button>}
     </div>
   );
 }
@@ -391,10 +395,11 @@ function KnowledgeGroup({
   collapsed: boolean;
   onToggle: (id: string, val: boolean) => void;
 }) {
+  const { t } = useLocale();
   return (
     <div className={"side-group side-knowledge-grp" + (collapsed ? " collapsed" : "")}>
       <div className="side-label sec-label">
-        <button className="sec-toggle" title={collapsed ? "Expand" : "Collapse"} onClick={() => onToggle("grp:" + label, !collapsed)}>
+        <button className="sec-toggle" title={collapsed ? t("Expand") : t("Collapse")} onClick={() => onToggle("grp:" + label, !collapsed)}>
           <Ic.chevR className="sec-caret" size={12} />
           <span className="sec-name">{label}</span>
         </button>
@@ -450,6 +455,7 @@ function CollectionGroup({
   collapsed: boolean;
   onToggle: (id: string, val: boolean) => void;
 }) {
+  const { t } = useLocale();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(col.name);
   const [over, setOver] = useState(false);
@@ -484,14 +490,14 @@ function CollectionGroup({
     >
       {!editing ? (
         <div className="side-label sec-label">
-          <button className="sec-toggle" title={collapsed ? "Expand" : "Collapse"} onClick={() => onToggle(col.id, !collapsed)}>
+          <button className="sec-toggle" title={collapsed ? t("Expand") : t("Collapse")} onClick={() => onToggle(col.id, !collapsed)}>
             <Ic.chevR className="sec-caret" size={12} />
             <span className="coll-dot" style={{ background: col.color }} />
             <span className="sec-name">{col.name}</span>
           </button>
           <span className="sec-count">{col.members.length}</span>
-          <button className="sec-edit" title="Add pages" onClick={() => setPicking(true)}><Ic.plus size={14} /></button>
-          <button className="sec-edit" title="Manage collection" onClick={open}><Ic.pencil size={13} /></button>
+          <button className="sec-edit" title={t("Add pages")} onClick={() => setPicking(true)}><Ic.plus size={14} /></button>
+          <button className="sec-edit" title={t("Manage collection")} onClick={open}><Ic.pencil size={13} /></button>
         </div>
       ) : (
         <div className="sec-editor">
@@ -511,17 +517,17 @@ function CollectionGroup({
                 key={c}
                 className={"tp-sw" + (c === col.color ? " on" : "")}
                 style={{ background: c }}
-                title="Colour"
+                title={t("Colour")}
                 onClick={() => onSetColor(col.id, c)}
               />
             ))}
           </div>
           <div className="sec-actions">
-            <button className="sec-act" disabled={isFirst} title="Move up" onClick={() => onReorder(col.id, -1)}><Ic.arrowUp size={14} /></button>
-            <button className="sec-act" disabled={isLast} title="Move down" onClick={() => onReorder(col.id, 1)}><Ic.arrowUp size={14} style={{ transform: "rotate(180deg)" }} /></button>
-            <button className="sec-act danger" title="Delete collection" onClick={() => { onDelete(col.id); setEditing(false); }}><Ic.x size={14} /></button>
+            <button className="sec-act" disabled={isFirst} title={t("Move up")} onClick={() => onReorder(col.id, -1)}><Ic.arrowUp size={14} /></button>
+            <button className="sec-act" disabled={isLast} title={t("Move down")} onClick={() => onReorder(col.id, 1)}><Ic.arrowUp size={14} style={{ transform: "rotate(180deg)" }} /></button>
+            <button className="sec-act danger" title={t("Delete collection")} onClick={() => { onDelete(col.id); setEditing(false); }}><Ic.x size={14} /></button>
             <span style={{ flex: 1 }} />
-            <button className="sec-done" onClick={commit}>Done</button>
+            <button className="sec-done" onClick={commit}>{t("Done")}</button>
           </div>
         </div>
       )}
@@ -530,8 +536,8 @@ function CollectionGroup({
           {rows.map((p) => (
             <PageRow key={p.path} p={p} current={current} nav={nav} drag={drag} onRemove={(path) => onSetMember(col.id, path, "remove")} />
           ))}
-          {!filtering && col.members.length === 0 && !over && <div className="sec-empty-row">Empty — ＋ Add pages, or drag here</div>}
-          {over && canDrop && <div className="drop-hint">Drop to add to “{col.name}”</div>}
+          {!filtering && col.members.length === 0 && !over && <div className="sec-empty-row">{t("Empty — ＋ Add pages, or drag here")}</div>}
+          {over && canDrop && <div className="drop-hint">{t('Drop to add to "{{name}}"', { name: col.name })}</div>}
         </div>
       )}
       {picking && (
@@ -555,6 +561,7 @@ function AddPagesPicker({
   onSetMember: (id: string, path: string, op: "add" | "remove") => void;
   onClose: () => void;
 }) {
+  const { t } = useLocale();
   const [q, setQ] = useState("");
   const needle = q.trim().toLowerCase();
   // Only real content pages are filable: skip the structural index.md (kind "index") and
@@ -569,14 +576,14 @@ function AddPagesPicker({
   return (
     <>
       <div className="picker-backdrop" onClick={onClose} />
-      <div className="picker" role="dialog" aria-label={`Add pages to ${col.name}`}>
+      <div className="picker" role="dialog" aria-label={t("Add pages to {{name}}", { name: col.name })}>
         <div className="picker-head">
-          <span className="picker-title"><span className="coll-dot" style={{ background: col.color }} /> Add pages to {col.name}</span>
-          <button className="picker-x" title="Done" onClick={onClose}><Ic.x size={15} /></button>
+          <span className="picker-title"><span className="coll-dot" style={{ background: col.color }} /> {t("Add pages to {{name}}", { name: col.name })}</span>
+          <button className="picker-x" title={t("Done")} onClick={onClose}><Ic.x size={15} /></button>
         </div>
         <div className="picker-search">
           <Ic.search />
-          <input autoFocus placeholder="Search pages…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input autoFocus placeholder={t("Search pages…")} value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <div className="picker-list">
           {candidates.map((p) => {
@@ -591,15 +598,15 @@ function AddPagesPicker({
                 <span className={"picker-check" + (on ? " on" : "")}>{on && <Ic.check size={12} />}</span>
                 {IconC({ className: "ic", size: 15 })}
                 <span className="picker-item-title">{p.title}</span>
-                <span className={"picker-kind " + p.kind}>{kindLabel(p.kind)}</span>
+                <span className={"picker-kind " + p.kind}>{kindLabel(p.kind, t)}</span>
               </button>
             );
           })}
-          {candidates.length === 0 && <div className="picker-empty">No pages match “{q}”.</div>}
+          {candidates.length === 0 && <div className="picker-empty">{t('No pages match "{{q}}".', { q })}</div>}
         </div>
         <div className="picker-foot">
-          <span className="picker-count">{col.members.length} in “{col.name}”</span>
-          <button className="sec-done" onClick={onClose}>Done</button>
+          <span className="picker-count">{t('{{count}} in "{{name}}"', { count: col.members.length, name: col.name })}</span>
+          <button className="sec-done" onClick={onClose}>{t("Done")}</button>
         </div>
       </div>
     </>
@@ -607,11 +614,12 @@ function AddPagesPicker({
 }
 
 function NewCollectionRow({ onAdd }: { onAdd: (name: string) => void }) {
+  const { t } = useLocale();
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const save = () => { if (!name.trim()) return; onAdd(name.trim()); setName(""); setAdding(false); };
   if (!adding) {
-    return <button className="sec-add" onClick={() => setAdding(true)}><Ic.plus size={14} /> New collection</button>;
+    return <button className="sec-add" onClick={() => setAdding(true)}><Ic.plus size={14} /> {t("New collection")}</button>;
   }
   return (
     <div className="sec-editor newsec">
@@ -619,14 +627,14 @@ function NewCollectionRow({ onAdd }: { onAdd: (name: string) => void }) {
         className="sec-input"
         autoFocus
         value={name}
-        placeholder="Name, e.g. Europe"
+        placeholder={t("Name, e.g. Europe")}
         onChange={(e) => setName(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter") save(); if (e.key === "Escape") setAdding(false); }}
       />
       <div className="sec-actions">
         <span style={{ flex: 1 }} />
-        <button className="sec-cancel" onClick={() => setAdding(false)}>Cancel</button>
-        <button className="sec-done" disabled={!name.trim()} onClick={save}>Add</button>
+        <button className="sec-cancel" onClick={() => setAdding(false)}>{t("Cancel")}</button>
+        <button className="sec-done" disabled={!name.trim()} onClick={save}>{t("Add")}</button>
       </div>
     </div>
   );
@@ -686,6 +694,7 @@ export function Sidebar({
   onSetTopicColor: (id: string, color: string) => void;
   onDeleteTopic: (id: string) => void;
 }) {
+  const { t } = useLocale();
   const [q, setQ] = useState("");
   const needle = q.trim().toLowerCase();
   const match = (p: PageSummary) => !needle || p.title.toLowerCase().includes(needle) || p.path.toLowerCase().includes(needle);
@@ -727,7 +736,7 @@ export function Sidebar({
   // Knowledge kind-groups (+ search filter). Schema groups (the topic's KNOWLEDGE
   // elements) always render so a new vault shows its structure; while searching,
   // empty groups are hidden to keep results legible.
-  const knowledge = buildGroups(types).map((g) => ({
+  const knowledge = buildGroups(types, t).map((g) => ({
     label: g.label,
     always: g.always,
     rows: pages.filter((p) => g.kinds.includes(p.kind) && match(p)),
@@ -763,7 +772,7 @@ export function Sidebar({
       />
       <div className="side-search">
         <Ic.search />
-        <input placeholder="Search this topic…" value={q} onChange={(e) => setQ(e.target.value)} disabled={emptyTopic} />
+        <input placeholder={t("Search this topic…")} value={q} onChange={(e) => setQ(e.target.value)} disabled={emptyTopic} />
       </div>
       <div className="side-scroll">
         {/* Collections and Knowledge render even for a fresh, empty vault — the user
@@ -778,14 +787,14 @@ export function Sidebar({
             {/* ===== Collections — the user's private area (placed first) ===== */}
             <div className="side-area">
               <div className="area-head">
-                <span className="area-title"><Ic.bookmark size={12} /> Collections</span>
+                <span className="area-title"><Ic.bookmark size={12} /> {t("Collections")}</span>
                 {collections.length > 0 && (
                   <button className="sec-collapse-all" onClick={() => collapseMany(collIds, !anyCollCollapsed)}>
-                    {anyCollCollapsed ? "Expand all" : "Collapse all"}
+                    {anyCollCollapsed ? t("Expand all") : t("Collapse all")}
                   </button>
                 )}
               </div>
-              <div className="area-note">Organized by you · doesn't affect answers</div>
+              <div className="area-note">{t("Organized by you · doesn't affect answers")}</div>
               {shownCollections.map(({ col, rows }, i) => (
                 <CollectionGroup
                   key={col.id}
@@ -815,12 +824,12 @@ export function Sidebar({
             {knowledge.length > 0 && (
               <div className="side-area">
                 <div className="area-head">
-                  <span className="area-title"><Ic.layers size={12} /> Knowledge</span>
+                  <span className="area-title"><Ic.layers size={12} /> {t("Knowledge")}</span>
                   <button className="sec-collapse-all" onClick={() => collapseMany(grpIds, !anyGrpCollapsed)}>
-                    {anyGrpCollapsed ? "Expand all" : "Collapse all"}
+                    {anyGrpCollapsed ? t("Expand all") : t("Collapse all")}
                   </button>
                 </div>
-                <div className="area-note">Organized by the wiki · read-only</div>
+                <div className="area-note">{t("Organized by the wiki · read-only")}</div>
                 {knowledge.map((g) => (
                   <KnowledgeGroup
                     key={g.label}
@@ -838,23 +847,23 @@ export function Sidebar({
 
             {sources.length > 0 && (
               <div className="side-group">
-                <div className="side-label">Sources <span style={{ color: "var(--ink-faint)", fontWeight: 500 }}>· raw</span></div>
+                <div className="side-label">{t("Sources")} <span style={{ color: "var(--ink-faint)", fontWeight: 500 }}>· {t("raw")}</span></div>
                 <div className="side-sub">{sources.map((p) => <PageRow key={p.path} p={p} current={current} nav={nav} onRename={onRenameSource} />)}</div>
               </div>
             )}
         </>
       </div>
       <div className="side-foot">
-        <button className="foot-btn primary" onClick={onIngest}><Ic.plus size={15} /> Add source</button>
-        <button className="foot-btn" onClick={onHistory} title="History & undo"><Ic.clock size={15} /></button>
+        <button className="foot-btn primary" onClick={onIngest}><Ic.plus size={15} /> {t("Add source")}</button>
+        <button className="foot-btn" onClick={onHistory} title={t("History & undo")}><Ic.clock size={15} /></button>
       </div>
       {/* Floating drop tray: while dragging, collections dock here as always-reachable targets
           so you never have to scroll the (possibly long) page list to find the one you want.
           It's an absolute overlay — it doesn't grow the scroll flow, so it can't cancel the
           in-flight drag (see the showList note in CollectionGroup). */}
       {dragPath && collections.length > 0 && (
-        <div className="drop-tray" role="group" aria-label="Drop into a collection">
-          <div className="drop-tray-label"><Ic.bookmark size={12} /> Drop into a collection</div>
+        <div className="drop-tray" role="group" aria-label={t("Drop into a collection")}>
+          <div className="drop-tray-label"><Ic.bookmark size={12} /> {t("Drop into a collection")}</div>
           <div className="drop-tray-chips">
             {collections.map((c) => (
               <TrayChip key={c.id} col={c} dragPath={dragPath} onDropPage={onDropPage} />
@@ -877,6 +886,7 @@ function TrayChip({
   dragPath: string;
   onDropPage: (path: string, colId: string) => void;
 }) {
+  const { t } = useLocale();
   const [over, setOver] = useState(false);
   const alreadyHere = col.members.includes(dragPath);
   return (
@@ -886,7 +896,7 @@ function TrayChip({
       onDragEnter={alreadyHere ? undefined : () => setOver(true)}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false); }}
       onDrop={alreadyHere ? undefined : (e) => { e.preventDefault(); const path = e.dataTransfer.getData("text/plain"); if (path) onDropPage(path, col.id); setOver(false); }}
-      title={alreadyHere ? `Already in ${col.name}` : `Add to ${col.name}`}
+      title={alreadyHere ? t("Already in {{name}}", { name: col.name }) : t("Add to {{name}}", { name: col.name })}
     >
       <span className="coll-dot" style={{ background: col.color }} />
       <span className="tray-chip-name">{col.name}</span>
@@ -921,6 +931,7 @@ function buildCanvas(seed: number) {
 }
 
 function TripMap({ data }: { data: TripMapData }) {
+  const { t } = useLocale();
   const [active, setActive] = useState<number | null>(null);
   // A legend click recentres the real map on that stop; `k` bumps each click so
   // re-clicking the same stop re-fires the effect (only meaningful on real tiles).
@@ -975,7 +986,7 @@ function TripMap({ data }: { data: TripMapData }) {
             onClick={() => focusStop(i)}>
             <span className="mp-stop-n">{p.n}</span>
             <span className="mp-stop-body">
-              <span className="mp-stop-title">{p.title}{p.day && <span className="mp-day">Day {p.day}</span>}</span>
+              <span className="mp-stop-title">{p.title}{p.day && <span className="mp-day">{t("Day {{n}}", { n: p.day })}</span>}</span>
               {p.sub && <span className="mp-stop-sub">{p.sub}</span>}
             </span>
           </div>
@@ -989,14 +1000,13 @@ function TripMap({ data }: { data: TripMapData }) {
           <Ic.alert size={13} />
           {coordless.length > 0 ? (
             <span>
-              Sketch map — no stored coordinates for{" "}
-              <strong>{coordless.map((p) => p.title).join(", ")}</strong>. Ingest a source
-              naming {coordless.length === 1 ? "this stop" : "these stops"} (so each becomes
-              a place page with coordinates), then ask to revise the plan — once every stop
-              is pinned, this upgrades to a real map.
+              {t("Sketch map — no stored coordinates for")}{" "}
+              <strong>{coordless.map((p) => p.title).join(", ")}</strong>
+              {t(". Ingest a source naming")} {coordless.length === 1 ? t("this stop") : t("these stops")}
+              {t(", then ask to revise the plan — once every stop is pinned, this upgrades to a real map.")}
             </span>
           ) : (
-            <span>Real map tiles unavailable right now (offline?) — showing the sketch layout.</span>
+            <span>{t("Real map tiles unavailable right now (offline?) — showing the sketch layout.")}</span>
           )}
         </div>
       )}
@@ -1006,6 +1016,7 @@ function TripMap({ data }: { data: TripMapData }) {
 
 // ---- block renderer ----
 export function Block({ b, ctx }: { b: BlockT; ctx: Ctx }) {
+  const { t } = useLocale();
   switch (b.t) {
     case "lead": return <p className="lead"><Inline content={b.c} ctx={ctx} /></p>;
     case "h2": return <h2>{b.c}</h2>;
@@ -1040,7 +1051,7 @@ export function Block({ b, ctx }: { b: BlockT; ctx: Ctx }) {
             {b.tone === "gap" && draft && (
               <div className="gap-actions">
                 <button type="button" className="gap-research-btn" onClick={() => ctx.gapResearch?.onActivate(draft)}>
-                  <Ic.search size={13} /> Research this gap
+                  <Ic.search size={13} /> {t("Research this gap")}
                 </button>
                 <span className="gap-query">{activeDraft?.query ?? draft.query}</span>
               </div>
@@ -1083,7 +1094,7 @@ export function Block({ b, ctx }: { b: BlockT; ctx: Ctx }) {
     case "related":
       return (
         <div className="related">
-          <div className="related-label">Related pages</div>
+          <div className="related-label">{t("Related pages")}</div>
           <div className="related-row">
             {b.c.map((r, i) => (
               <button key={i} className="related-chip" onClick={() => ctx.nav(r.link)}
@@ -1125,6 +1136,7 @@ function PageCollections({
   onCreate: (name: string) => Promise<Collection | null>;
   onSetMember: (id: string, path: string, op: "add" | "remove") => void;
 }) {
+  const { t } = useLocale();
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
@@ -1145,19 +1157,19 @@ function PageCollections({
   return (
     <span className="page-cols">
       {inCols.map((c) => (
-        <button key={c.id} className="page-col-chip" title="Remove from collection" onClick={() => onSetMember(c.id, pagePath, "remove")}>
+        <button key={c.id} className="page-col-chip" title={t("Remove from collection")} onClick={() => onSetMember(c.id, pagePath, "remove")}>
           <Ic.layers size={12} /> {c.name} <Ic.x className="chip-x" size={11} />
         </button>
       ))}
       <span className="page-col-add-wrap">
         <button className="page-col-add" onClick={() => { setOpen((v) => !v); setCreating(false); }}>
-          <Ic.plus size={12} /> Collection
+          <Ic.plus size={12} /> {t("Collection")}
         </button>
         {open && (
           <>
             <div className="pc-backdrop" onClick={() => { setOpen(false); setCreating(false); }} />
             <div className="pc-menu">
-              {outCols.length > 0 && <div className="pc-label">Add to…</div>}
+              {outCols.length > 0 && <div className="pc-label">{t("Add to…")}</div>}
               {outCols.map((c) => (
                 <button key={c.id} className="pc-item" onClick={() => { onSetMember(c.id, pagePath, "add"); setOpen(false); }}>
                   <Ic.layers size={13} /> {c.name}
@@ -1168,20 +1180,20 @@ function PageCollections({
                   <input
                     autoFocus
                     value={name}
-                    placeholder="New collection…"
+                    placeholder={t("New collection…")}
                     onChange={(e) => setName(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") void createAndAdd();
                       if (e.key === "Escape") { setCreating(false); setName(""); }
                     }}
                   />
-                  <button title="Create & add" onMouseDown={(e) => e.preventDefault()} onClick={() => void createAndAdd()}>
+                  <button title={t("Create & add")} onMouseDown={(e) => e.preventDefault()} onClick={() => void createAndAdd()}>
                     <Ic.check size={14} />
                   </button>
                 </div>
               ) : (
                 <button className="pc-item pc-new" onClick={() => setCreating(true)}>
-                  <Ic.plus size={13} /> New collection…
+                  <Ic.plus size={13} /> {t("New collection…")}
                 </button>
               )}
             </div>
@@ -1196,6 +1208,7 @@ function PageCollections({
 // often says nothing about the content (IMG_4506.PNG…) — this lets the user give the
 // file a telling name. The rename is a real, undoable operation server-side. ----
 function SourceRename({ path, onRename }: { path: string; onRename: (path: string, name: string) => void }) {
+  const { t } = useLocale();
   const [editing, setEditing] = useState(false);
   const stem = (path.split("/").pop() ?? "").replace(/\.md$/i, "");
   const [name, setName] = useState(stem);
@@ -1206,8 +1219,8 @@ function SourceRename({ path, onRename }: { path: string; onRename: (path: strin
   };
   if (!editing) {
     return (
-      <button className="src-rename" title="Rename this source file" onClick={() => { setName(stem); setEditing(true); }}>
-        <Ic.pencil size={12} /> Rename
+      <button className="src-rename" title={t("Rename this source file")} onClick={() => { setName(stem); setEditing(true); }}>
+        <Ic.pencil size={12} /> {t("Rename")}
       </button>
     );
   }
@@ -1220,7 +1233,7 @@ function SourceRename({ path, onRename }: { path: string; onRename: (path: strin
         onChange={(e) => setName(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEditing(false); }}
       />
-      <button className="sec-done" onClick={commit}>Rename</button>
+      <button className="sec-done" onClick={commit}>{t("Rename")}</button>
     </span>
   );
 }
@@ -1259,6 +1272,7 @@ export function Reader({
   onResearchGap: (draft: GapResearchDraft) => void;
   gapReview: NonNullable<Ctx["gapResearch"]>["review"];
 }) {
+  const { t } = useLocale();
   // citation numbering local to the page
   const citeOrder: string[] = [];
   ctx.citeNum = (ref) => {
@@ -1273,10 +1287,9 @@ export function Reader({
         <article className="reader">
           <div className="reader-empty">
             <Ic.layers className="ic" size={34} />
-            <h2>{topicName ?? "This topic"} is empty</h2>
+            <h2>{t("{{name}} is empty", { name: topicName ?? t("This topic") })}</h2>
             <p>
-              Drop in a source or ask a question and this workspace will fill up —
-              kept separate from your other topics.
+              {t("Drop in a source or ask a question and this workspace will fill up — kept separate from your other topics.")}
             </p>
           </div>
         </article>
@@ -1288,7 +1301,7 @@ export function Reader({
     return (
       <div className="reader-scroll" ref={scrollRef}>
         <article className="reader">
-          <p className="lead" style={{ color: "var(--ink-mute)" }}>{loading ? "Loading…" : "Select a page from the sidebar."}</p>
+          <p className="lead" style={{ color: "var(--ink-mute)" }}>{loading ? t("Loading…") : t("Select a page from the sidebar.")}</p>
         </article>
       </div>
     );
@@ -1316,26 +1329,26 @@ export function Reader({
       {/* kind-plan scopes the itinerary styling (## Day bands) to Plan pages only */}
       <article className={"reader" + (page.kind === "plan" ? " kind-plan" : "")} key={page.path}>
         <div className="sheet-meta">
-          <span className={"kind-tag " + kindClass}>{kindLabel(page.kind)}</span>
+          <span className={"kind-tag " + kindClass}>{kindLabel(page.kind, t)}</span>
           {page.kind === "plan" && (
             <button
               className="plan-export"
-              title="Download this plan's day-by-day tables as an Excel workbook"
+              title={t("Download this plan's day-by-day tables as an Excel workbook")}
               onClick={async () => {
                 try {
                   if (!(await exportPlanToExcel(page, blocks, topicId))) {
-                    alert("This plan has no day tables to export yet.");
+                    alert(t("This plan has no day tables to export yet."));
                   }
                 } catch (e) {
-                  alert(`Couldn't export to Excel: ${(e as Error).message}`);
+                  alert(t("Couldn't export to Excel: {{msg}}", { msg: (e as Error).message }));
                 }
               }}
             >
-              <Ic.download size={12} /> Export to Excel
+              <Ic.download size={12} /> {t("Export to Excel")}
             </button>
           )}
           {coords && (
-            <span className="coords-chip" title="Stored coordinates — written at ingest, used to place this page on trip maps">
+            <span className="coords-chip" title={t("Stored coordinates — written at ingest, used to place this page on trip maps")}>
               <Ic.pin size={11} /> {coords.lat}, {coords.lng}
             </span>
           )}
@@ -1361,9 +1374,9 @@ export function Reader({
           <div className="callout" style={{ background: "var(--raised)", borderColor: "var(--line-strong)" }}>
             <Ic.file className="ic" size={18} style={{ color: "var(--ink-mute)" }} />
             <div>
-              <div className="callout-title" style={{ color: "var(--ink-soft)" }}>Immutable source</div>
+              <div className="callout-title" style={{ color: "var(--ink-soft)" }}>{t("Immutable source")}</div>
               <div className="callout-body" style={{ color: "var(--ink-soft)", fontSize: 15.5 }}>
-                The wiki reads this file but never edits it.
+                {t("The wiki reads this file but never edits it.")}
               </div>
             </div>
           </div>

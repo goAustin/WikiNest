@@ -6,6 +6,7 @@
    Switch / rename / recolour / add are all ≤3 steps. */
 import React, { useEffect, useRef, useState } from "react";
 import { Ic } from "./icons";
+import { useLocale } from "../i18n";
 
 export interface Topic {
   id: string;
@@ -139,6 +140,7 @@ export function TopicSwitcher({
   // "New topic" opens a dedicated pop-up (name + KNOWLEDGE), not an inline form.
   const [creating, setCreating] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
+  const { t: tr } = useLocale();
 
   const active = topics.find((t) => t.id === activeId) ?? topics[0];
 
@@ -161,12 +163,12 @@ export function TopicSwitcher({
 
   return (
     <>
-      <div className="topic-kicker">Workspace</div>
-      <button ref={btnRef} className="topic-switch" onClick={toggle} title="Switch topic">
+      <div className="topic-kicker">{tr("Workspace")}</div>
+      <button ref={btnRef} className="topic-switch" onClick={toggle} title={tr("Switch topic")}>
         <span className="topic-mark" style={{ background: active.color }}>{active.name.charAt(0)}</span>
         <span className="topic-info">
           <span className="topic-name">{active.name}</span>
-          <span className="topic-sub">{activePages} pages · {activeSources} sources</span>
+          <span className="topic-sub">{tr("{{pages}} pages · {{sources}} sources", { pages: activePages, sources: activeSources })}</span>
         </span>
         <Ic.chevR className="sw-chev" size={13} style={{ transform: "rotate(90deg)" }} />
       </button>
@@ -175,7 +177,7 @@ export function TopicSwitcher({
         <>
           <div style={{ position: "fixed", inset: 0, zIndex: 89 }} onClick={() => setOpen(false)} />
           <div className="topic-pop" style={popStyle}>
-            <div className="tp-label">Your topics</div>
+            <div className="tp-label">{tr("Your topics")}</div>
             {topics.map((t) => (
               <div
                 key={t.id}
@@ -199,7 +201,7 @@ export function TopicSwitcher({
                       />
                       <button
                         className="tp-done"
-                        title="Done"
+                        title={tr("Done")}
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => saveRename(t.id)}
                       >
@@ -212,7 +214,7 @@ export function TopicSwitcher({
                           key={c}
                           className={"tp-sw" + (c === t.color ? " on" : "")}
                           style={{ background: c }}
-                          title="Set colour"
+                          title={tr("Set colour")}
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => onSetColor(t.id, c)}
                         />
@@ -222,20 +224,20 @@ export function TopicSwitcher({
                       <div className="tp-delrow">
                         {confirmDel ? (
                           <>
-                            <span className="tp-delq">Delete topic & all its pages?</span>
+                            <span className="tp-delq">{tr("Delete topic & all its pages?")}</span>
                             <button
                               className="tp-del-yes"
                               onMouseDown={(e) => e.preventDefault()}
                               onClick={() => { onDelete(t.id); setRenaming(null); setConfirmDel(false); }}
                             >
-                              Delete
+                              {tr("Delete")}
                             </button>
                             <button
                               className="tp-del-no"
                               onMouseDown={(e) => e.preventDefault()}
                               onClick={() => setConfirmDel(false)}
                             >
-                              Cancel
+                              {tr("Cancel")}
                             </button>
                           </>
                         ) : (
@@ -244,7 +246,7 @@ export function TopicSwitcher({
                             onMouseDown={(e) => e.preventDefault()}
                             onClick={() => setConfirmDel(true)}
                           >
-                            <Ic.x size={13} /> Delete topic
+                            <Ic.x size={13} /> {tr("Delete topic")}
                           </button>
                         )}
                       </div>
@@ -255,7 +257,7 @@ export function TopicSwitcher({
                     <span className="tp-mark" style={{ background: t.color }}>{t.name.charAt(0)}</span>
                     <span className="tp-name">{t.name}</span>
                     {t.id === activeId && <Ic.check className="tp-check" size={16} />}
-                    <button className="tp-edit" title="Rename & recolour" onClick={(e) => startRename(e, t)}>
+                    <button className="tp-edit" title={tr("Rename & recolour")} onClick={(e) => startRename(e, t)}>
                       <Ic.pencil size={14} />
                     </button>
                   </>
@@ -291,6 +293,7 @@ function NewTopicModal({
   const [name, setName] = useState("");
   const [elements, setElements] = useState<KnowledgeElementDraft[]>([blankElement()]);
   const [busy, setBusy] = useState(false);
+  const { t } = useLocale();
 
   const filled = elements.filter((e) => e.label.trim());
   const ready = !!name.trim() && filled.length > 0;
@@ -315,61 +318,58 @@ function NewTopicModal({
         <div className="modal-head">
           <div className="mh-ic"><Ic.layers size={19} /></div>
           <div>
-            <div className="modal-title">New topic</div>
+            <div className="modal-title">{t("New topic")}</div>
             <div className="modal-sub">
-              Name the vault and define its KNOWLEDGE elements — the groups it organizes
-              its pages into.
+              {t("Name the vault and define its KNOWLEDGE elements — the groups it organizes its pages into.")}
             </div>
           </div>
           <button className="icon-btn modal-x" onClick={onClose}><Ic.x size={17} /></button>
         </div>
         <div className="modal-body">
-          <label className="nt-label">Vault name</label>
+          <label className="nt-label">{t("Vault name")}</label>
           <input
             className="nt-input"
             autoFocus
             value={name}
-            placeholder="e.g. Coffee notes"
+            placeholder={t("e.g. Coffee notes")}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}
           />
 
           <label className="nt-label">
-            Knowledge elements <span className="nt-label-sub">· required — shown as the sidebar's Knowledge groups</span>
+            {t("Knowledge elements")} <span className="nt-label-sub">{t("· required — shown as the sidebar's Knowledge groups")}</span>
           </label>
           {elements.map((el, i) => (
             <div className="nt-el" key={i}>
               <input
                 value={el.label}
-                placeholder="Element, e.g. Beans"
+                placeholder={t("Element, e.g. Beans")}
                 onChange={(e) => setElement(i, { label: e.target.value })}
               />
               <input
                 value={el.rule}
-                placeholder="What belongs here (guides the agent)"
+                placeholder={t("What belongs here (guides the agent)")}
                 onChange={(e) => setElement(i, { rule: e.target.value })}
               />
               {elements.length > 1 && (
-                <button className="nt-el-x" title="Remove element" onClick={() => removeElement(i)}>
+                <button className="nt-el-x" title={t("Remove element")} onClick={() => removeElement(i)}>
                   <Ic.x size={13} />
                 </button>
               )}
             </div>
           ))}
           <button className="nt-el-add" onClick={() => setElements((es) => [...es, blankElement()])}>
-            <Ic.plus size={13} /> Add element
+            <Ic.plus size={13} /> {t("Add element")}
           </button>
 
           <div className="nt-hint">
-            These elements matter: they become the vault's structure, and the agent uses
-            them on every ingest to decide which group each page files under. A Summaries
-            group (one page per ingested source) is always included.
+            {t("These elements matter: they become the vault's structure, and the agent uses them on every ingest to decide which group each page files under. A Summaries group (one page per ingested source) is always included.")}
           </div>
 
           <div className="modal-foot">
-            <button className="btn" onClick={onClose} disabled={busy}>Cancel</button>
+            <button className="btn" onClick={onClose} disabled={busy}>{t("Cancel")}</button>
             <button className="btn primary" onClick={create} disabled={!ready || busy}>
-              {busy ? "Creating…" : "Create topic"}
+              {busy ? t("Creating…") : t("Create topic")}
             </button>
           </div>
         </div>

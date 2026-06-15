@@ -3,6 +3,7 @@
    list, and "File into wiki" persists the answer through the real fileAnswer op. */
 import React, { useState, useRef, useEffect } from "react";
 import { Ic } from "./icons";
+import { useLocale } from "../i18n";
 import { Inline, WikiLink, Citation, Block } from "./Reader";
 import { mdToBlocks, parseInline } from "../lib/markdown";
 import { suggested as SUGGESTED } from "../data/models";
@@ -11,6 +12,7 @@ import type { Ctx, GapResearchDraft, Model, Provider, Turn } from "../types";
 
 // ---- ambient ask bar ----
 export function AskBar({ onAsk, hidden, busy }: { onAsk: (q: string) => void; hidden: boolean; busy?: boolean }) {
+  const { t } = useLocale();
   const [v, setV] = useState("");
   const submit = () => { if (v.trim() && !busy) { onAsk(v.trim()); setV(""); } };
   return (
@@ -19,7 +21,7 @@ export function AskBar({ onAsk, hidden, busy }: { onAsk: (q: string) => void; hi
         <Ic.spark className="spark" size={19} />
         <input
           value={v}
-          placeholder="Ask your wiki anything…"
+          placeholder={t("Ask your wiki anything…")}
           onChange={(e) => setV(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && submit()}
         />
@@ -84,6 +86,7 @@ export function ChatPane({
   onModelChange: (id: string) => void;
   onModelDownload: (model: Model, reachable: boolean) => void;
 }) {
+  const { t } = useLocale();
   const [v, setV] = useState("");
   // Plan mode (Phase 6): the next message asks for a KB-grounded travel itinerary.
   // Explicit toggle, never inferred — one-shot: it arms one message, then disarms.
@@ -143,7 +146,7 @@ export function ChatPane({
     <section className={"chat" + (open ? " open" : "")}>
       <div className="chat-head">
         <Ic.spark className="spark" size={18} />
-        <span className="chat-title">Ask your wiki</span>
+        <span className="chat-title">{t("Ask your wiki")}</span>
         <ModelPicker activeId={activeModel} onPick={onModelChange} onDownload={onModelDownload} models={models} providers={providers} />
         <button className="icon-btn" onClick={onClose}><Ic.x size={16} /></button>
       </div>
@@ -151,7 +154,7 @@ export function ChatPane({
       <div className="chat-scroll" ref={scrollRef}>
         {turns.length === 0 && (
           <>
-            <div className="chat-empty-label">Try asking</div>
+            <div className="chat-empty-label">{t("Try asking")}</div>
             <div className="chat-suggest">
               {SUGGESTED.map((s, i) => (
                 <button key={i} className="suggest-chip" onClick={() => onAsk(s)}>{s}</button>
@@ -171,7 +174,7 @@ export function ChatPane({
           return (
             <React.Fragment key={turn.id}>
               <div className="q-bubble">
-                {turn.mode === "plan" && <span className="q-plan-tag"><Ic.book size={12} /> Trip plan</span>}
+                {turn.mode === "plan" && <span className="q-plan-tag"><Ic.book size={12} /> {t("Trip plan")}</span>}
                 {turn.q}
               </div>
               {turn.error ? (
@@ -184,7 +187,7 @@ export function ChatPane({
               ) : turn.grounded || turnStreaming ? (
                 <div className="a-block">
                   <div className="a-by">
-                    <Ic.spark size={14} /> {turn.mode === "plan" ? "Planned from your sources" : "Grounded in your sources"}
+                    <Ic.spark size={14} /> {turn.mode === "plan" ? t("Planned from your sources") : t("Grounded in your sources")}
                     {turn.modelName && <span style={{ color: "var(--ink-faint)", fontWeight: 500 }}> · {turn.modelName}</span>}
                   </div>
                   {/* A finished plan re-parses into blocks so its day bands, tables, and
@@ -193,7 +196,7 @@ export function ChatPane({
                       JSON never shows. Finished non-plan answers also use block rendering
                       when the model returned block-level Markdown. */}
                   {thinking ? (
-                    <ThinkingDots label={turn.mode === "plan" ? "Planning your trip…" : "Thinking…"} />
+                    <ThinkingDots label={turn.mode === "plan" ? t("Planning your trip…") : t("Thinking…")} />
                   ) : turn.mode === "plan" && turn.done ? (
                     <div className="a-plan kind-plan">
                       {mdToBlocks(turn.answerText).map((b, i) => <Block key={i} b={b} ctx={tctx} />)}
@@ -214,7 +217,7 @@ export function ChatPane({
                     <>
                       {turn.sources.length > 0 && (
                         <div className="sources-box">
-                          <div className="sources-head"><Ic.quote size={13} /> Sources · {turn.sources.length}</div>
+                          <div className="sources-head"><Ic.quote size={13} /> {t("Sources · {{n}}", { n: turn.sources.length })}</div>
                           {turn.sources.map((s, i) => (
                             <button key={i} className="src-item" onClick={() => navSource(s.source)}>
                               <span className="src-num">{i + 1}</span>
@@ -239,7 +242,7 @@ export function ChatPane({
                             <a key={i} className="artifact-chip" href={a.url} download={a.name}>
                               <Ic.download size={15} />
                               <span className="artifact-name">{a.name}</span>
-                              <span className="artifact-hint">Download</span>
+                              <span className="artifact-hint">{t("Download")}</span>
                             </a>
                           ))}
                         </div>
@@ -251,20 +254,19 @@ export function ChatPane({
                         <div className="geo-cta">
                           <Ic.pin size={13} />
                           <span className="geo-text">
-                            {turn.ungeocoded} place page{turn.ungeocoded === 1 ? " has" : "s have"} no stored
-                            coordinates — their map pins use schematic placement.
+                            {t("{{n}} place page{{plural}} ha{{s}} no stored coordinates — their map pins use schematic placement.", { n: turn.ungeocoded, plural: turn.ungeocoded === 1 ? "" : "s", s: turn.ungeocoded === 1 ? "s" : "ve" })}
                           </span>
                           <button
                             className="geo-btn"
                             disabled={turn.geocoding || !activeToolCapable}
                             title={activeToolCapable
-                              ? "Store coordinates on those pages (one undoable operation)"
-                              : "This model is chat-only — switch to a tool-capable model to geocode."}
+                              ? t("Store coordinates on those pages (one undoable operation)")
+                              : t("This model is chat-only — switch to a tool-capable model to geocode.")}
                             onClick={() => onGeocode(turn.id)}
                           >
                             {turn.geocoding
-                              ? <><span className="file-spin" /> Geocoding…</>
-                              : <>Add coordinates</>}
+                              ? <><span className="file-spin" /> {t("Geocoding…")}</>
+                              : <>{t("Add coordinates")}</>}
                           </button>
                         </div>
                       )}
@@ -274,17 +276,17 @@ export function ChatPane({
                           onClick={() => { if (!turn.filed && !turn.filing && activeToolCapable) onFile(turn.id); }}
                           disabled={turn.filed || turn.filing || !activeToolCapable}
                         >
-                          {turn.filed ? <><Ic.check size={15} /> Filed into wiki</>
-                            : turn.filing ? <><span className="file-spin" /> Filing…</>
-                            : <><Ic.plus size={15} /> File into wiki</>}
+                          {turn.filed ? <><Ic.check size={15} /> {t("Filed into wiki")}</>
+                            : turn.filing ? <><span className="file-spin" /> {t("Filing…")}</>
+                            : <><Ic.plus size={15} /> {t("File into wiki")}</>}
                         </button>
                         {!turn.filed && !turn.filing && (
                           <span className="file-hint">
                             {!activeToolCapable
-                              ? "This model is chat-only — switch to a tool-capable model to file."
+                              ? t("This model is chat-only — switch to a tool-capable model to file.")
                               : turn.mode === "plan"
-                                ? "Keep this itinerary as a Plan page you can take on the trip"
-                                : "Keep this answer as a permanent, linked page"}
+                                ? t("Keep this itinerary as a Plan page you can take on the trip")
+                                : t("Keep this answer as a permanent, linked page")}
                           </span>
                         )}
                       </div>
@@ -299,11 +301,11 @@ export function ChatPane({
                                 key={c.id}
                                 className={"coll-chip" + (member ? " in" : "")}
                                 disabled={member}
-                                title={member ? `Already in ${c.name}` : `Add this plan to ${c.name}`}
+                                title={member ? t("Already in {{name}}", { name: c.name }) : t("Add this plan to {{name}}", { name: c.name })}
                                 onClick={() => onSetMember(c.id, turn.filedPage!, "add")}
                               >
                                 <span className="coll-dot" style={{ background: c.color }} />
-                                {member ? <>In {c.name} <Ic.check size={12} /></> : <>Add to {c.name}</>}
+                                {member ? <>{t("In {{name}}", { name: c.name })} <Ic.check size={12} /></> : <>{t("Add to {{name}}", { name: c.name })}</>}
                               </button>
                             );
                           })}
@@ -331,25 +333,25 @@ export function ChatPane({
             className={"mode-chip" + (planMode ? " on" : "")}
             disabled={!activeToolCapable}
             title={activeToolCapable
-              ? "Turn your saved knowledge into a day-by-day itinerary"
-              : "This model is chat-only — switch to a tool-capable model to plan."}
+              ? t("Turn your saved knowledge into a day-by-day itinerary")
+              : t("This model is chat-only — switch to a tool-capable model to plan.")}
             onClick={() => setPlanMode((m) => !m)}
           >
-            <Ic.book size={13} /> Plan a trip
+            <Ic.book size={13} /> {t("Plan a trip")}
           </button>
           {/* Plan-shaped message typed with the toggle off → suggest arming it (a plain
               query turn gets no maps, day tables, or skill files). Click = arm, nothing
               auto-switches; ignoring it sends the message as a normal question. */}
           {!planMode && activeToolCapable && looksLikePlan(v) && (
             <button className="plan-nudge" onClick={() => setPlanMode(true)}>
-              Looks like a trip plan — switch on <strong>Plan a trip</strong>?
+              {t("Looks like a trip plan — switch on")} <strong>{t("Plan a trip")}</strong>?
             </button>
           )}
         </div>
         <div className="chat-input">
           <input
             value={v}
-            placeholder={planMode ? "Describe the trip — destination, days, vibe…" : "Ask a follow-up…"}
+            placeholder={planMode ? t("Describe the trip — destination, days, vibe…") : t("Ask a follow-up…")}
             onChange={(e) => setV(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && submit()}
           />
@@ -389,6 +391,7 @@ export function ModelPicker({
   models: Model[];
   providers: Provider[];
 }) {
+  const { t } = useLocale();
   const [open, setOpen] = useState(false);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -417,9 +420,9 @@ export function ModelPicker({
 
   return (
     <>
-      <button ref={btnRef} className="model-btn" onClick={toggle} title="Active model">
+      <button ref={btnRef} className="model-btn" onClick={toggle} title={t("Active model")}>
         <Mono p={ap} />
-        <span className="mn">{active ? active.name : "Model"}</span>
+        <span className="mn">{active ? active.name : t("Model")}</span>
         <Ic.chevR className="chev" size={12} style={{ transform: "rotate(90deg)" }} />
       </button>
 
@@ -438,7 +441,7 @@ export function ModelPicker({
                 <div className={"mp-group" + (groupOff ? " mp-off" : "")} key={p.id}>
                   <div className="mp-glabel">
                     <Mono p={p} /> {p.label}
-                    {groupOff && <span className="mp-need">set {p.envKey}</span>}
+                    {groupOff && <span className="mp-need">{t("set {{key}}", { key: p.envKey ?? "" })}</span>}
                   </div>
                   {ms.map((m) => {
                     const needsDownload = !!m.local && m.available === false;
@@ -448,8 +451,8 @@ export function ModelPicker({
                         className={"mp-item" + (needsDownload ? " mp-pending" : "")}
                         disabled={groupOff}
                         title={
-                          groupOff ? `Set ${p.envKey} to enable ${p.label}`
-                          : needsDownload ? `${m.name} isn't downloaded yet — click for setup`
+                          groupOff ? t("Set {{key}} to enable {{label}}", { key: p.envKey ?? "", label: p.label })
+                          : needsDownload ? t("{{name}} isn't downloaded yet — click for setup", { name: m.name })
                           : undefined
                         }
                         onClick={() => {
@@ -461,10 +464,10 @@ export function ModelPicker({
                         <span>
                           <span className="mp-name">
                             {m.name}
-                            {m.longContext && <span className="mp-lc">LONG-CONTEXT</span>}
-                            {m.local && <span className="mp-local">LOCAL</span>}
-                            {m.tools === false && <span className="mp-chatonly">CHAT-ONLY</span>}
-                            {needsDownload && <span className="mp-download">DOWNLOAD</span>}
+                            {m.longContext && <span className="mp-lc">{t("LONG-CONTEXT")}</span>}
+                            {m.local && <span className="mp-local">{t("LOCAL")}</span>}
+                            {m.tools === false && <span className="mp-chatonly">{t("CHAT-ONLY")}</span>}
+                            {needsDownload && <span className="mp-download">{t("DOWNLOAD")}</span>}
                           </span>
                           <span className="mp-ctx">{m.ctx}</span>
                         </span>
@@ -489,6 +492,7 @@ export function ModelPicker({
 const STREAM_FENCE = /```maps?[^\S\n]*\n[\s\S]*?(\n```|$)/g;
 
 function StreamingPlan({ text, ctx }: { text: string; ctx: Ctx }) {
+  const { t } = useLocale();
   const nodes: React.ReactNode[] = [];
   let last = 0;
   let m: RegExpExecArray | null;
@@ -512,7 +516,7 @@ function StreamingPlan({ text, ctx }: { text: string; ctx: Ctx }) {
     } else {
       nodes.push(
         <div key={m.index} className="map-drawing">
-          <Ic.pin size={14} /> Drawing the map…
+          <Ic.pin size={14} /> {t("Drawing the map…")}
         </div>,
       );
     }

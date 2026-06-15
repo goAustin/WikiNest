@@ -55,4 +55,5 @@ export const Ic: Record<string, Icon> = {
   pin: (p) => <S {...p}><path d="M12 21s6-5.3 6-10a6 6 0 10-12 0c0 4.7 6 10 6 10z" /><circle cx="12" cy="11" r="2.2" /></S>,
   route: (p) => <S {...p}><circle cx="6" cy="6" r="2.3" /><circle cx="18" cy="18" r="2.3" /><path d="M8 6h6a3 3 0 010 6H9a3 3 0 000 6h7" /></S>,
   grip: (p) => <S vb={16} {...p}><circle cx="6" cy="4" r="1.1" fill="currentColor" stroke="none" /><circle cx="10" cy="4" r="1.1" fill="currentColor" stroke="none" /><circle cx="6" cy="8" r="1.1" fill="currentColor" stroke="none" /><circle cx="10" cy="8" r="1.1" fill="currentColor" stroke="none" /><circle cx="6" cy="12" r="1.1" fill="currentColor" stroke="none" /><circle cx="10" cy="12" r="1.1" fill="currentColor" stroke="none" /></S>,
+  globe: (p) => <S {...p}><circle cx="12" cy="12" r="8.5" /><path d="M4.5 12h15" /><path d="M12 4.5c2 2.8 2 7.2 0 15-2-7.8-2-12.2 0-15z" /></S>,
 };

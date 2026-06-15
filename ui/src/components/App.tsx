@@ -9,10 +9,11 @@ import { AskBar, ChatPane } from "./Chat";
 import { IngestModal, HistoryModal, DownloadModal, Toast } from "./Modals";
 import * as api from "../api/client";
 import { mdToBlocks, parseInline, summaryOf } from "../lib/markdown";
+import { useLocale } from "../i18n";
 import type { Block, Ctx, GapResearchDraft, HistEntry, Model, PreviewEntry, Provider, ToastState, Turn } from "../types";
 
 /** "2 days ago" style relative time from an ISO date. */
-function relTime(iso: string): string {
+function relTime(iso: string, t: (key: string, params?: Record<string, string | number>) => string): string {
   const then = new Date(iso).getTime();
   const secs = Math.max(0, Math.round((Date.now() - then) / 1000));
   const units: [number, string][] = [
@@ -25,8 +26,8 @@ function relTime(iso: string): string {
     n = Math.floor(n / span);
     label = name;
   }
-  if (label === "second" && n < 45) return "just now";
-  return `${n} ${label}${n === 1 ? "" : "s"} ago`;
+  if (label === "second" && n < 45) return t("just now");
+  return t("{{n}} {{label}}{{plural}} ago", { n, label: t(label), plural: n === 1 ? "" : "s" });
 }
 
 export function App() {
@@ -83,6 +84,7 @@ export function App() {
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // Cache of fetched page bodies (also feeds the hover-preview summary).
   const cache = useRef<Map<string, api.PageContent>>(new Map());
+  const { t, locale, setLocale } = useLocale();
 
   // Collection edits are read-modify-write on one JSON file server-side, so rapid concurrent
   // calls (e.g. multi-ticking the Add-pages picker) would race and drop writes. Funnel every
@@ -133,40 +135,40 @@ export function App() {
         await loadCollections();
         return col;
       } catch (e) {
-        setToast({ msg: `Couldn't create collection: ${(e as Error).message}` });
+        setToast({ msg: t("Couldn't create collection: {{msg}}", { msg: (e as Error).message }) });
         return null;
       }
-    }), [topicId, loadCollections, serialize]);
+    }), [topicId, loadCollections, serialize, t]);
 
   const onRenameCollection = useCallback((id: string, name: string) =>
     serialize(async () => {
       try { setCollections((await api.renameCollection(id, name, topicId)).collections); }
-      catch (e) { setToast({ msg: `Rename failed: ${(e as Error).message}` }); }
-    }), [topicId, serialize]);
+      catch (e) { setToast({ msg: t("Rename failed: {{msg}}", { msg: (e as Error).message }) }); }
+    }), [topicId, serialize, t]);
 
   const onDeleteCollection = useCallback((id: string) =>
     serialize(async () => {
       try { setCollections((await api.deleteCollection(id, topicId)).collections); }
-      catch (e) { setToast({ msg: `Delete failed: ${(e as Error).message}` }); }
-    }), [topicId, serialize]);
+      catch (e) { setToast({ msg: t("Delete failed: {{msg}}", { msg: (e as Error).message }) }); }
+    }), [topicId, serialize, t]);
 
   const onSetMember = useCallback((id: string, path: string, op: "add" | "remove") =>
     serialize(async () => {
       try { setCollections((await api.setCollectionMember(id, path, op, topicId)).collections); }
-      catch (e) { setToast({ msg: `Couldn't update collection: ${(e as Error).message}` }); }
-    }), [topicId, serialize]);
+      catch (e) { setToast({ msg: t("Couldn't update collection: {{msg}}", { msg: (e as Error).message }) }); }
+    }), [topicId, serialize, t]);
 
   const onSetCollectionColor = useCallback((id: string, color: string) =>
     serialize(async () => {
       try { setCollections((await api.setCollectionColor(id, color, topicId)).collections); }
-      catch (e) { setToast({ msg: `Couldn't recolour collection: ${(e as Error).message}` }); }
-    }), [topicId, serialize]);
+      catch (e) { setToast({ msg: t("Couldn't recolour collection: {{msg}}", { msg: (e as Error).message }) }); }
+    }), [topicId, serialize, t]);
 
   const onReorderCollection = useCallback((id: string, dir: number) =>
     serialize(async () => {
       try { setCollections((await api.reorderCollection(id, dir, topicId)).collections); }
-      catch (e) { setToast({ msg: `Couldn't reorder collection: ${(e as Error).message}` }); }
-    }), [topicId, serialize]);
+      catch (e) { setToast({ msg: t("Couldn't reorder collection: {{msg}}", { msg: (e as Error).message }) }); }
+    }), [topicId, serialize, t]);
 
   // Rename a raw source file. A real, undoable operation server-side (the file moves,
   // wiki references follow); on success reload the catalog and follow the page to its
@@ -180,11 +182,11 @@ export function App() {
         await loadPages();
         void loadCollections();
         setView((v) => (v === path ? r.path : v));
-        setToast({ msg: `Renamed to ${r.path.split("/").pop()}` });
+        setToast({ msg: t("Renamed to {{name}}", { name: r.path.split("/").pop() ?? r.path }) });
       } catch (e) {
-        setToast({ msg: `Rename failed: ${(e as Error).message}` });
+        setToast({ msg: t("Rename failed: {{msg}}", { msg: (e as Error).message }) });
       }
-    }), [topicId, serialize, loadPages, loadCollections]);
+    }), [topicId, serialize, loadPages, loadCollections, t]);
 
   // Permanently delete a topic: drop the server-side vault, then its client-side metadata.
   // useTopics.deleteTopic falls back to the default topic if the deleted one was active,
@@ -196,12 +198,12 @@ export function App() {
       try {
         await api.deleteTopic(id);
         topics.deleteTopic(id);
-        setToast({ msg: `Deleted "${name}"` });
+        setToast({ msg: t('Deleted "{{name}}"', { name }) });
       } catch (e) {
-        setToast({ msg: `Couldn't delete topic: ${(e as Error).message}` });
+        setToast({ msg: t("Couldn't delete topic: {{msg}}", { msg: (e as Error).message }) });
       }
     })();
-  }, [topics]);
+  }, [topics, t]);
 
   const fetchPage = useCallback(async (path: string): Promise<api.PageContent | null> => {
     const hit = cache.current.get(path);
@@ -258,7 +260,7 @@ export function App() {
     if (download && models.some((m) => m.id === download.modelId && m.available)) {
       const { name } = download;
       setDownload(null);
-      setToast({ msg: `${name} is ready — select it anytime.` });
+      setToast({ msg: t("{{name}} is ready — select it anytime.", { name }) });
     }
   }, [models, download]);
 
@@ -303,15 +305,15 @@ export function App() {
     setExternalLoading(true);
     void api.getExternalCapabilities()
       .then((caps) => setExternalCaps(caps))
-      .catch((e) => setExternalError(`Couldn't check OpenCLI: ${(e as Error).message}`))
+      .catch((e) => setExternalError(t("Couldn't check OpenCLI: {{msg}}", { msg: (e as Error).message })))
       .finally(() => setExternalLoading(false));
-  }, []);
+  }, [t]);
 
   const runExternalSearch = useCallback((provider: api.ExternalProvider) => {
     if (!gapDraft || externalSearching) return;
     const query = gapDraft.query.trim();
     if (!query) {
-      setExternalError("Enter a search query first.");
+      setExternalError(t("Enter a search query first."));
       return;
     }
     setExternalError("");
@@ -330,12 +332,12 @@ export function App() {
     })
       .then((r) => {
         setRecommendationCards(r.cards);
-        if (r.synthesisError) setExternalError(`Recommendation synthesis failed: ${r.synthesisError}`);
-        setToast({ msg: `Found ${r.results.length} ${provider} result${r.results.length === 1 ? "" : "s"}.` });
+        if (r.synthesisError) setExternalError(t("Recommendation synthesis failed: {{err}}", { err: r.synthesisError }));
+        setToast({ msg: t("Found {{n}} {{provider}} result{{plural}}.", { n: r.results.length, provider, plural: r.results.length === 1 ? "" : "s" }) });
       })
-      .catch((e) => setExternalError(`Search failed: ${(e as Error).message}`))
+      .catch((e) => setExternalError(t("Search failed: {{msg}}", { msg: (e as Error).message })))
       .finally(() => setExternalSearching(null));
-  }, [gapDraft, externalSearching, activeModel]);
+  }, [gapDraft, externalSearching, activeModel, t]);
 
   const toggleRecommendationSelected = useCallback((id: string) => {
     setSelectedRecommendationIds((prev) => {
@@ -392,17 +394,17 @@ export function App() {
     })
       .then(async (result) => {
         if (!result.committed) {
-          setToast({ msg: `Not filed (${result.terminal}) — nothing added.` });
+          setToast({ msg: t("Not filed ({{terminal}}) — nothing added.", { terminal: result.terminal }) });
           return;
         }
         cache.current.clear();
         await loadPages();
         setExternalRevisePrompt(result.revisePrompt);
-        setToast({ msg: "Filed research into wiki — source and summary added", action: result.page ? "View page" : undefined, target: result.page });
+        setToast({ msg: t("Filed research into wiki — source and summary added"), action: result.page ? t("View page") : undefined, target: result.page });
       })
-      .catch((e) => setExternalError(`Filing failed: ${(e as Error).message}`))
+      .catch((e) => setExternalError(t("Filing failed: {{msg}}", { msg: (e as Error).message })))
       .finally(() => { setExternalFiling(false); setFilingProgress(0); });
-  }, [gapDraft, externalProvider, selectedRecommendationIds, externalFiling, recommendationCards, topicId, ingestModel, activeModel, loadPages]);
+  }, [gapDraft, externalProvider, selectedRecommendationIds, externalFiling, recommendationCards, topicId, ingestModel, activeModel, loadPages, t]);
 
   // Initial load + reload on topic switch (loadPages is keyed by topicId). Page bodies
   // are cached by path, which collides across topics (every vault has wiki/index.md), so
@@ -533,19 +535,19 @@ export function App() {
         });
         if (!result.committed) {
           upd({ filing: false });
-          setToast({ msg: `Not filed (${result.terminal}) — nothing added.` });
+          setToast({ msg: t("Not filed ({{terminal}}) — nothing added.", { terminal: result.terminal }) });
           return;
         }
         cache.current.clear();
         await loadPages();
         upd({ filing: false, filed: true, filedPage: result.page });
-        setToast({ msg: "Filed into wiki — a new linked page", action: result.page ? "View page" : undefined, target: result.page });
+        setToast({ msg: t("Filed into wiki — a new linked page"), action: result.page ? t("View page") : undefined, target: result.page });
       } catch (e) {
         upd({ filing: false });
-        setToast({ msg: `Filing failed: ${(e as Error).message}` });
+        setToast({ msg: t("Filing failed: {{msg}}", { msg: (e as Error).message }) });
       }
     })();
-  }, [turns, loadPages, activeModel, topicId]);
+  }, [turns, loadPages, activeModel, topicId, t]);
 
   // ---- geocode backfill (per plan turn) ----
   // Runs the Phase 10 op: the server recomputes the ungeocoded list and the agent
@@ -561,7 +563,7 @@ export function App() {
         const result = await api.geocodeBackfill({ model: activeModel, topic: topicId });
         if (!result.committed) {
           upd({ geocoding: false, ungeocoded: undefined });
-          setToast({ msg: "No coordinates added — the model wasn't confident of any location." });
+          setToast({ msg: t("No coordinates added — the model wasn't confident of any location.") });
           return;
         }
         cache.current.clear();
@@ -569,17 +571,17 @@ export function App() {
         const n = result.touched.filter((p) => p.startsWith("wiki/") && p !== "wiki/index.md" && p !== "wiki/log.md").length;
         const { places } = await api.ungeocoded(topicId);
         upd({ geocoding: false, ungeocoded: places.length || undefined });
-        setToast({ msg: `Stored coordinates on ${n} place${n === 1 ? "" : "s"} — future maps will use them.` });
+        setToast({ msg: t("Stored coordinates on {{n}} place{{plural}} — future maps will use them.", { n, plural: n === 1 ? "" : "s" }) });
       } catch (e) {
         upd({ geocoding: false });
-        setToast({ msg: `Geocoding failed: ${(e as Error).message}` });
+        setToast({ msg: t("Geocoding failed: {{msg}}", { msg: (e as Error).message }) });
       }
     })();
-  }, [turns, loadPages, activeModel, topicId]);
+  }, [turns, loadPages, activeModel, topicId, t]);
 
   const switchModel = (id: string) => {
     setActiveModel(id);
-    setToast({ msg: "Now using " + modelName(id) });
+    setToast({ msg: t("Now using {{name}}", { name: modelName(id) }) });
   };
 
   const gapReview = {
@@ -591,7 +593,7 @@ export function App() {
     searching: externalSearching,
     filing: externalFiling,
     filingProgress,
-    filingLabel: `Filing ${selectedRecommendationIds.size} finding${selectedRecommendationIds.size === 1 ? "" : "s"}...`,
+    filingLabel: t("Filing {{n}} finding{{plural}}...", { n: selectedRecommendationIds.size, plural: selectedRecommendationIds.size === 1 ? "" : "s" }),
     provider: externalProvider,
     activeModel,
     models,
@@ -637,9 +639,9 @@ export function App() {
   // Trip-map delta → display string: "+2 maps · +7 pins"; zero deltas mean the maps
   // were edited in place (a pin moved/retitled), shown as "maps updated".
   const fmtMapDelta = (d: { maps: number; pins: number }): string => {
-    if (!d.maps && !d.pins) return "maps updated";
+    if (!d.maps && !d.pins) return t("maps updated");
     const part = (n: number, word: string) => `${n > 0 ? "+" : ""}${n} ${word}${Math.abs(n) === 1 ? "" : "s"}`;
-    return [d.maps ? part(d.maps, "map") : "", d.pins ? part(d.pins, "pin") : ""].filter(Boolean).join(" · ");
+    return [d.maps ? part(d.maps, t("map")) : "", d.pins ? part(d.pins, t("pin")) : ""].filter(Boolean).join(" · ");
   };
 
   // `page` scopes the log to commits touching that path (GET /history?page=).
@@ -650,14 +652,14 @@ export function App() {
       setHist(commits.map((c) => ({
         oid: c.oid,
         op: c.subject,
-        when: relTime(c.date),
+        when: relTime(c.date, t),
         files: c.touched.length ? c.touched.join(" · ") : "—",
         ...(c.maps ? { maps: fmtMapDelta(c.maps) } : {}),
       })));
     } finally {
       setHistLoading(false);
     }
-  }, [topicId]);
+  }, [topicId, t]);
 
   const openHistory = useCallback(() => {
     setHistScope("all");
@@ -676,12 +678,12 @@ export function App() {
         const { undone } = await api.undo(topicId, oid);
         setModal(null);
         if (!undone) {
-          setToast({ msg: "Nothing to undo." });
+          setToast({ msg: t("Nothing to undo.") });
           return;
         }
         // Older-operation undo: every file it touched was changed again later — nothing reverted.
         if (undone.touched.length === 0) {
-          setToast({ msg: `Nothing reverted — later changes already cover "${undone.subject}".` });
+          setToast({ msg: t('Nothing reverted — later changes already cover "{{subject}}".', { subject: undone.subject }) });
           return;
         }
         cache.current.clear();
@@ -698,14 +700,14 @@ export function App() {
           setBlocks(page ? mdToBlocks(page.markdown) : []);
         }
         const kept = undone.skipped?.length
-          ? ` (${undone.skipped.length} file${undone.skipped.length > 1 ? "s" : ""} kept — changed since)`
+          ? t(" ({{n}} file{{plural}} kept — changed since)", { n: undone.skipped.length, plural: undone.skipped.length > 1 ? "s" : "" })
           : "";
-        setToast({ msg: `Reverted: ${undone.subject}${kept}` });
+        setToast({ msg: t("Reverted: {{subject}}{{kept}}", { subject: undone.subject, kept }) });
       } catch (e) {
-        setToast({ msg: `Undo failed: ${(e as Error).message}` });
+        setToast({ msg: t("Undo failed: {{msg}}", { msg: (e as Error).message }) });
       }
     })();
-  }, [loadPages, loadCollections, view, topicId]);
+  }, [loadPages, loadCollections, view, topicId, t]);
 
   const activePages = pages.filter((p) => p.group === "wiki").length;
   const activeSources = pages.filter((p) => p.group === "raw").length;
@@ -743,8 +745,8 @@ export function App() {
           if (id === topicId) return;
           topics.switchTopic(id);
           setTurns([]); // chat is per-topic
-          const t = topics.topics.find((x) => x.id === id);
-          if (t) setToast({ msg: `Switched to ${t.name}` });
+          const tp = topics.topics.find((x) => x.id === id);
+          if (tp) setToast({ msg: t("Switched to {{name}}", { name: tp.name }) });
         }}
         onRenameTopic={topics.renameTopic}
         onAddTopic={async (name, elements) => {
@@ -755,7 +757,7 @@ export function App() {
           const id = newTopicId();
           try { await api.createTopic(id, elements); } catch { /* lazy fallback */ }
           topics.addTopic(name, id);
-          setToast({ msg: `Created "${name.trim() || "New topic"}"` });
+          setToast({ msg: t('Created "{{name}}"', { name: name.trim() || "New topic" }) });
         }}
         onSetTopicColor={topics.setTopicColor}
         onDeleteTopic={onDeleteTopic}
@@ -772,8 +774,15 @@ export function App() {
             ))}
           </div>
           <div className="topbar-spacer" />
-          <button className="icon-btn" title="History & undo" onClick={openHistory}><Ic.clock size={18} /></button>
-          <button className="icon-btn has-badge" title="Ask your wiki" onClick={() => setChatOpen((o) => !o)}>
+          <button
+            className="icon-btn"
+            title={locale === "en" ? "Switch to Chinese" : "切换到英文"}
+            onClick={() => setLocale(locale === "en" ? "zh" : "en")}
+          >
+            <Ic.globe size={18} />
+          </button>
+          <button className="icon-btn" title={t("History & undo")} onClick={openHistory}><Ic.clock size={18} /></button>
+          <button className="icon-btn has-badge" title={t("Ask your wiki")} onClick={() => setChatOpen((o) => !o)}>
             <Ic.spark size={18} style={{ color: chatOpen ? "var(--accent)" : undefined }} />
             {turns.length > 0 && !chatOpen && <span className="badge-dot" />}
           </button>
