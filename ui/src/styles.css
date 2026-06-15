@@ -747,6 +747,17 @@ button { font-family: inherit; cursor: pointer; }
 
 .progress { height: 5px; border-radius: 4px; background: var(--line); overflow: hidden; margin: 6px 0 2px; }
 .progress-bar { height: 100%; background: var(--accent); border-radius: 4px; transition: width .3s ease; }
+
+.gap-progress { display: flex; flex-direction: column; gap: 6px; margin-bottom: 4px; }
+.gap-progress-bar { height: 4px; border-radius: 3px; background: var(--accent); transition: width .35s ease; }
+.gap-progress-bar.indeterminate { width: 35% !important; animation: gap-progress-sweep 1.3s ease-in-out infinite; }
+.gap-progress-label { font: 500 11.5px/1 var(--sans); color: var(--ink-mute); }
+
+@keyframes gap-progress-sweep {
+  0% { margin-left: 0; width: 30%; }
+  50% { margin-left: 55%; width: 35%; }
+  100% { margin-left: 0; width: 30%; }
+}
 .step-line { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--ink-soft); padding: 6px 0; }
 .step-line .ic { flex: none; }
 .step-line.done { color: var(--ink-mute); }

@@ -259,6 +259,8 @@ export interface Ctx {
       error: string;
       searching: ExternalProvider | null;
       filing: boolean;
+      filingProgress: number;
+      filingLabel: string;
       provider: ExternalProvider | null;
       activeModel: string;
       models: Model[];

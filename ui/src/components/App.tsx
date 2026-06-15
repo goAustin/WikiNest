@@ -59,6 +59,7 @@ export function App() {
   const [externalError, setExternalError] = useState("");
   const [externalSearching, setExternalSearching] = useState<api.ExternalProvider | null>(null);
   const [externalFiling, setExternalFiling] = useState(false);
+  const [filingProgress, setFilingProgress] = useState(0);
   const [externalProvider, setExternalProvider] = useState<api.ExternalProvider | null>(null);
   const [recommendationCards, setRecommendationCards] = useState<api.RecommendationCard[]>([]);
   const [selectedRecommendationIds, setSelectedRecommendationIds] = useState<Set<string>>(() => new Set());
@@ -277,6 +278,7 @@ export function App() {
     setExternalError("");
     setExternalSearching(null);
     setExternalFiling(false);
+    setFilingProgress(0);
     setExternalProvider(null);
     setRecommendationCards([]);
     setSelectedRecommendationIds(new Set());
@@ -359,6 +361,7 @@ export function App() {
     setExternalError("");
     setExternalSearching(null);
     setExternalFiling(false);
+    setFilingProgress(0);
     setExternalProvider(null);
     setRecommendationCards([]);
     setSelectedRecommendationIds(new Set());
@@ -371,6 +374,7 @@ export function App() {
     const cards = recommendationCards.filter((card) => selectedRecommendationIds.has(card.id));
     setExternalError("");
     setExternalFiling(true);
+    setFilingProgress(5);
     void api.fileExternalResearch({
       topic: topicId,
       topicName: gapDraft.topic,
@@ -379,6 +383,12 @@ export function App() {
       context: gapDraft.context,
       cards,
       model: ingestModel || activeModel,
+    }, {
+      onEvent: () => setFilingProgress((p) => {
+        if (p < 30) return 30;
+        if (p < 70) return p + 15;
+        return p;
+      }),
     })
       .then(async (result) => {
         if (!result.committed) {
@@ -391,7 +401,7 @@ export function App() {
         setToast({ msg: "Filed research into wiki — source and summary added", action: result.page ? "View page" : undefined, target: result.page });
       })
       .catch((e) => setExternalError(`Filing failed: ${(e as Error).message}`))
-      .finally(() => setExternalFiling(false));
+      .finally(() => { setExternalFiling(false); setFilingProgress(0); });
   }, [gapDraft, externalProvider, selectedRecommendationIds, externalFiling, recommendationCards, topicId, ingestModel, activeModel, loadPages]);
 
   // Initial load + reload on topic switch (loadPages is keyed by topicId). Page bodies
@@ -580,6 +590,8 @@ export function App() {
     error: externalError,
     searching: externalSearching,
     filing: externalFiling,
+    filingProgress,
+    filingLabel: `Filing ${selectedRecommendationIds.size} finding${selectedRecommendationIds.size === 1 ? "" : "s"}...`,
     provider: externalProvider,
     activeModel,
     models,

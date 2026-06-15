@@ -34,12 +34,20 @@ function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }
   const query = review.draft?.query ?? draft.query;
   const hasQuery = !!query.trim();
   const canSearchAgain = !!review.provider && hasQuery && !review.searching && !review.filing;
-  const busy = !!review.searching || review.filing;
+  const busy = review.loading || !!review.searching || review.filing;
   const activeModel = review.models.find((m) => m.id === review.activeModel) ?? review.models[0];
   const providerFor = (id: string) => review.providers.find((p) => p.id === id);
 
   return (
     <div className="gap-review">
+      {busy && (
+        <div className="gap-progress">
+          <div className={"gap-progress-bar" + (review.filing ? "" : " indeterminate")} style={review.filing ? { width: `${review.filingProgress}%` } : undefined} />
+          <span className="gap-progress-label">
+            {review.loading ? "Checking OpenCLI..." : review.searching ? `Searching ${review.searching}...` : review.filing ? review.filingLabel : ""}
+          </span>
+        </div>
+      )}
       <label className="gap-draft-query">
         <span>Search query</span>
         <input
@@ -100,9 +108,7 @@ function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }
             <span>External search can send this query to OpenCLI providers for this browser session.</span>
             <button type="button" onClick={review.onConsent}>Enable external search</button>
           </div>
-        ) : review.loading ? (
-          <div className="gap-status"><span className="file-spin" /> Checking OpenCLI...</div>
-        ) : review.error ? (
+        ) : review.loading ? null : review.error ? (
           <div className="gap-setup">{review.error}</div>
         ) : review.caps?.setupRequired ? (
           <div className="gap-setup">
