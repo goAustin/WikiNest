@@ -256,6 +256,10 @@ export function mdToBlocks(markdown: string): Block[] {
       h1Dropped = true;
       continue;
     }
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(line)) {
+      flushAll();
+      continue;
+    }
     if (/^\*\*Type:\*\*/.test(line)) continue; // shown as the kind tag instead
     if (/^\*\*Coords:\*\*/.test(line)) continue; // surfaced as the coords chip (Phase 9)
 

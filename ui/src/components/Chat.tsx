@@ -38,6 +38,9 @@ const looksLikePlan = (t: string): boolean =>
   t.includes("行程") ||
   (/\bplan(ning)?\b/i.test(t) && /\b(trip|days?|travel|visit|weekend)\b/i.test(t));
 
+const hasBlockMarkdown = (text: string): boolean =>
+  /(^|\n)\s*(#{2,6}\s+|[-*]\s+|>\s+|\|.+\||```)/.test(text);
+
 // ---- chat pane ----
 export function ChatPane({
   open,
@@ -187,7 +190,8 @@ export function ChatPane({
                   {/* A finished plan re-parses into blocks so its day bands, tables, and
                       callouts render in-thread; while streaming, plain text (half a table
                       is noise) — except map fences, which StreamingPlan lifts out so raw
-                      JSON never shows. Non-plan answers keep the inline rendering. */}
+                      JSON never shows. Finished non-plan answers also use block rendering
+                      when the model returned block-level Markdown. */}
                   {thinking ? (
                     <ThinkingDots label={turn.mode === "plan" ? "Planning your trip…" : "Thinking…"} />
                   ) : turn.mode === "plan" && turn.done ? (
@@ -196,6 +200,10 @@ export function ChatPane({
                     </div>
                   ) : turn.mode === "plan" ? (
                     <StreamingPlan text={turn.answerText} ctx={tctx} />
+                  ) : turn.done && hasBlockMarkdown(turn.answerText) ? (
+                    <div className="a-plan kind-plan">
+                      {mdToBlocks(turn.answerText).map((b, i) => <Block key={i} b={b} ctx={tctx} />)}
+                    </div>
                   ) : (
                     <span className="a-text">
                       <Inline content={turn.parts} ctx={tctx} />
