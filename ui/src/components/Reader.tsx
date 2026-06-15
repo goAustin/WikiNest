@@ -14,7 +14,6 @@ import type { Block as BlockT, Ctx, ExternalSearchResult, GapResearchDraft, Inli
 function sameGapDraft(a: GapResearchDraft | null, b: GapResearchDraft): boolean {
   if (!a) return false;
   return a.topic === b.topic
-    && a.query === b.query
     && (a.context?.pagePath ?? "") === (b.context?.pagePath ?? "")
     && (a.context?.heading ?? "") === (b.context?.heading ?? "")
     && (a.context?.gapText ?? "") === (b.context?.gapText ?? "");
@@ -32,14 +31,23 @@ function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }
   const review = ctx.gapResearch?.review;
   if (!review || !sameGapDraft(review.draft, draft)) return null;
   const selectedCount = review.selectedIds.size;
-  const canSearchAgain = !!review.provider && !review.searching && !review.filing;
+  const query = review.draft?.query ?? draft.query;
+  const hasQuery = !!query.trim();
+  const canSearchAgain = !!review.provider && hasQuery && !review.searching && !review.filing;
   const busy = !!review.searching || review.filing;
   const activeModel = review.models.find((m) => m.id === review.activeModel) ?? review.models[0];
   const providerFor = (id: string) => review.providers.find((p) => p.id === id);
 
   return (
     <div className="gap-review">
-      <div className="gap-draft-query">{draft.query}</div>
+      <label className="gap-draft-query">
+        <span>Search query</span>
+        <input
+          value={query}
+          disabled={busy}
+          onChange={(e) => review.onQueryChange(e.currentTarget.value)}
+        />
+      </label>
       <div className="gap-draft-meta">
         <span>Topic</span><b>{draft.topic}</b>
         {draft.context?.pagePath && <><span>Page</span><b>{draft.context.pagePath}</b></>}
@@ -110,7 +118,7 @@ function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }
                   type="button"
                   key={p.id}
                   className="gap-provider"
-                  disabled={!!review.searching || !p.available}
+                  disabled={!!review.searching || !p.available || !hasQuery}
                   title={p.reason}
                   onClick={() => review.onSearch(p.id)}
                 >
@@ -1014,6 +1022,9 @@ export function Block({ b, ctx }: { b: BlockT; ctx: Ctx }) {
             gapText: b.gap.text,
           })
         : null;
+      const activeDraft = draft && sameGapDraft(ctx.gapResearch?.review?.draft ?? null, draft)
+        ? ctx.gapResearch?.review?.draft
+        : null;
       return (
         <div className={"callout" + (b.tone ? ` tone-${b.tone}` : "")}>
           <ToneIcon className="ic" size={19} />
@@ -1025,7 +1036,7 @@ export function Block({ b, ctx }: { b: BlockT; ctx: Ctx }) {
                 <button type="button" className="gap-research-btn" onClick={() => ctx.gapResearch?.onActivate(draft)}>
                   <Ic.search size={13} /> Research this gap
                 </button>
-                <span className="gap-query">{draft.query}</span>
+                <span className="gap-query">{activeDraft?.query ?? draft.query}</span>
               </div>
             )}
             {b.tone === "gap" && draft && <GapResearchReview draft={draft} ctx={ctx} />}

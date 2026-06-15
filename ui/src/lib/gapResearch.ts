@@ -114,8 +114,6 @@ export function suggestGapQuery(ctx: GapContext): string {
   pushUnique(parts, headingPlace(ctx.heading) || gapPlace(ctx.gapText));
   pushUnique(parts, cleanTopic(ctx.topic));
   pushUnique(parts, focusTerms(ctx.gapText));
-  pushUnique(parts, "recommendations");
-  pushUnique(parts, "Reddit");
   return parts.join(" ");
 }
 

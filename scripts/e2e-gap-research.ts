@@ -170,6 +170,7 @@ process.exit(1);
     check("gap research displays the active research model", (await researchModelLabel.textContent()) === "Claude Sonnet 4.6");
     await page.getByRole("button", { name: /GPT-4o mini/i }).click();
     check("gap research switches LLMs in one click", (await researchModelLabel.textContent()) === "GPT-4o mini");
+    await page.getByLabel("Search query").fill("Ikseon-dong dinner");
     await page.getByRole("button", { name: /Enable external search/i }).waitFor();
     await page.waitForTimeout(500);
     check("research click waits for consent before launching OpenCLI", (await loggedEntries(logPath)).length === 0);
@@ -183,6 +184,7 @@ process.exit(1);
 
     const search = await waitForLoggedArgs(logPath, (entry) => entry.args[0] === "reddit" && entry.args[1] === "search" && !entry.args.includes("--help"));
     check("gap research launches OpenCLI reddit search", !!search);
+    check("gap research sends the edited query", search?.args[2] === "Ikseon-dong dinner");
     check("OpenCLI search passes a background browser window flag", !!search && search.args.slice(-2).join(" ") === "--window background");
     check("OpenCLI search forces the background window environment", search?.envWindow === "background");
     check("OpenCLI search receives the LLM-Wiki refocus URL", search?.refocusUrl === uiUrl);

@@ -266,6 +266,7 @@ export interface Ctx {
       cards: RecommendationCard[];
       selectedIds: Set<string>;
       expandedIds: Set<string>;
+      onQueryChange: (query: string) => void;
       onModelChange: (id: string) => void;
       onModelDownload: (model: Model, reachable: boolean) => void;
       onConsent: () => void;

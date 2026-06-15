@@ -18,9 +18,9 @@ function throws(label: string, fn: () => unknown): void {
   check(label, ok);
 }
 
-const reddit = buildOpenCliSearchCommand({ provider: "reddit", query: "Jongno Seoul dinner recommendations Reddit", limit: 5 });
-check("reddit search command is allowlisted argv", reddit.args.join("\0") === ["reddit", "search", "Jongno Seoul dinner recommendations Reddit", "--limit", "5", "-f", "json", "--window", "background"].join("\0"));
-const google = buildOpenCliSearchCommand({ provider: "google", query: "Jongno Seoul dinner recommendations", limit: 99 });
+const reddit = buildOpenCliSearchCommand({ provider: "reddit", query: "Jongno Seoul dinner", limit: 5 });
+check("reddit search command is allowlisted argv", reddit.args.join("\0") === ["reddit", "search", "Jongno Seoul dinner", "--limit", "5", "-f", "json", "--window", "background"].join("\0"));
+const google = buildOpenCliSearchCommand({ provider: "google", query: "Jongno Seoul dinner", limit: 99 });
 check("google search command clamps limit", google.args.includes("10"));
 check("google search command opens in background", google.args.slice(-2).join(" ") === "--window background");
 throws("unsupported provider rejected", () => buildOpenCliSearchCommand({ provider: "bing" as never, query: "x", limit: 1 }));
@@ -67,7 +67,7 @@ const fileReq = {
   topic: "topic-seoul",
   topicName: "Seoul in 3 Days",
   provider: "reddit" as const,
-  query: "Jongno Seoul dinner recommendations Reddit",
+  query: "Jongno Seoul dinner",
   context: {
     pagePath: "wiki/plans/Seoul in 3 Days.md",
     heading: "Day 1 — Jongno",
@@ -79,7 +79,7 @@ const transcript = buildExternalResearchTranscript(fileReq, "2026-06-14T12:00:00
 check("writeback transcript marks external approval", transcript.includes("Externally researched, user-approved source"));
 check("writeback transcript uses display topic", transcript.includes("- Topic: Seoul in 3 Days"));
 check("writeback transcript keeps gap context", transcript.includes("No dinner venue recorded for Day 1 in Jongno"));
-check("writeback transcript keeps query and timestamp", transcript.includes("Jongno Seoul dinner recommendations Reddit") && transcript.includes("2026-06-14T12:00:00.000Z"));
+check("writeback transcript keeps query and timestamp", transcript.includes("Jongno Seoul dinner") && transcript.includes("2026-06-14T12:00:00.000Z"));
 check("writeback transcript keeps source URL", transcript.includes("https://www.reddit.com/r/koreatravel/comments/abc/dinner/"));
 check("writeback transcript includes raw metadata JSON", transcript.includes("Raw normalized metadata") && transcript.includes('"provider": "reddit"'));
 check(

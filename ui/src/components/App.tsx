@@ -285,6 +285,15 @@ export function App() {
     setExternalLoading(false);
   }, []);
 
+  const updateGapQuery = useCallback((query: string) => {
+    setGapDraft((draft) => draft ? { ...draft, query } : draft);
+    setExternalError("");
+    setRecommendationCards([]);
+    setSelectedRecommendationIds(new Set());
+    setExpandedEvidenceIds(new Set());
+    setExternalRevisePrompt("");
+  }, []);
+
   const enableExternalSearch = useCallback(() => {
     setExternalConsent(true);
     setExternalCaps(null);
@@ -298,6 +307,11 @@ export function App() {
 
   const runExternalSearch = useCallback((provider: api.ExternalProvider) => {
     if (!gapDraft || externalSearching) return;
+    const query = gapDraft.query.trim();
+    if (!query) {
+      setExternalError("Enter a search query first.");
+      return;
+    }
     setExternalError("");
     setExternalSearching(provider);
     setExternalRevisePrompt("");
@@ -307,6 +321,7 @@ export function App() {
     setExpandedEvidenceIds(new Set());
     void api.externalSearch({
       ...gapDraft,
+      query,
       provider,
       limit: 5,
       model: activeModel,
@@ -572,6 +587,7 @@ export function App() {
     cards: recommendationCards,
     selectedIds: selectedRecommendationIds,
     expandedIds: expandedEvidenceIds,
+    onQueryChange: updateGapQuery,
     onModelChange: switchModel,
     onModelDownload,
     onConsent: enableExternalSearch,

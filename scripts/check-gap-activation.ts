@@ -44,7 +44,7 @@ const draft = buildGapResearchDraft({
 check("draft preserves active topic", draft.topic === "Seoul in 3 Days");
 check("draft preserves page path", draft.context?.pagePath === "wiki/plans/Seoul.md");
 check("draft preserves gap text", draft.context?.gapText === gaps[0]?.text);
-check("suggested query uses section, topic, focus, and Reddit", draft.query === "Jongno Seoul dinner recommendations Reddit");
+check("suggested query uses section, topic, and focus only", draft.query === "Jongno Seoul dinner");
 
 process.stdout.write(`\n${failures === 0 ? "All gap activation checks passed." : `${failures} check(s) FAILED.`}\n`);
 process.exit(failures === 0 ? 0 : 1);
