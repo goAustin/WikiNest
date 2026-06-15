@@ -34,6 +34,8 @@ function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }
   const selectedCount = review.selectedIds.size;
   const canSearchAgain = !!review.provider && !review.searching && !review.filing;
   const busy = !!review.searching || review.filing;
+  const activeModel = review.models.find((m) => m.id === review.activeModel) ?? review.models[0];
+  const providerFor = (id: string) => review.providers.find((p) => p.id === id);
 
   return (
     <div className="gap-review">
@@ -43,6 +45,47 @@ function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }
         {draft.context?.pagePath && <><span>Page</span><b>{draft.context.pagePath}</b></>}
         {draft.context?.heading && <><span>Section</span><b>{draft.context.heading}</b></>}
       </div>
+      {review.models.length > 0 && (
+        <div className="gap-models">
+          <div className="gap-model-head">
+            <span>Research LLM</span>
+            <b>{activeModel ? activeModel.name : review.activeModel || "Default model"}</b>
+          </div>
+          <div className="gap-model-row" role="group" aria-label="Research LLM">
+            {review.models.map((m) => {
+              const p = providerFor(m.provider);
+              const providerUnavailable = !!p?.envKey && p.configured === false;
+              const needsDownload = !!m.local && m.available === false;
+              const active = m.id === review.activeModel;
+              const disabled = busy || providerUnavailable;
+              return (
+                <button
+                  type="button"
+                  key={m.id}
+                  className={"gap-model-chip" + (active ? " active" : "") + (needsDownload ? " pending" : "")}
+                  disabled={disabled}
+                  aria-pressed={active}
+                  title={
+                    providerUnavailable ? `Set ${p?.envKey} to enable ${p?.label ?? m.provider}`
+                    : needsDownload ? `${m.name} isn't downloaded yet - click for setup`
+                    : `Use ${m.name} for research`
+                  }
+                  onClick={() => {
+                    if (providerUnavailable || busy) return;
+                    if (needsDownload) review.onModelDownload(m, p?.configured !== false);
+                    else review.onModelChange(m.id);
+                  }}
+                >
+                  <span className="gap-model-mono" style={p ? { background: p.color } : undefined}>{p?.mono ?? "+"}</span>
+                  <span className="gap-model-name">{m.name}</span>
+                  {active && <Ic.check size={12} />}
+                  {needsDownload && <span className="gap-model-tag">Download</span>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       <div className="gap-external">
         {!review.consent ? (
           <div className="gap-consent">

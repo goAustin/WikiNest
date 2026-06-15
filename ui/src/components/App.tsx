@@ -436,26 +436,6 @@ export function App() {
     hoverTimer.current = setTimeout(() => setPreview(null), 120);
   }, []);
 
-  const gapReview = {
-    draft: gapDraft,
-    consent: externalConsent,
-    caps: externalCaps,
-    loading: externalLoading,
-    error: externalError,
-    searching: externalSearching,
-    filing: externalFiling,
-    provider: externalProvider,
-    cards: recommendationCards,
-    selectedIds: selectedRecommendationIds,
-    expandedIds: expandedEvidenceIds,
-    onConsent: enableExternalSearch,
-    onSearch: runExternalSearch,
-    onToggleSelected: toggleRecommendationSelected,
-    onToggleEvidence: toggleEvidence,
-    onFileSelected: fileSelectedRecommendations,
-    onRevisePlan: externalRevisePrompt ? () => ask(externalRevisePrompt, { reset: true, mode: "plan" }) : undefined,
-    onDismiss: dismissGapResearch,
-  };
   const ctx: Ctx = { nav, preview: showPreview, previewEnd: endPreview, citeNum: () => "•" };
 
   // ---- query (streamed) ----
@@ -575,6 +555,32 @@ export function App() {
   const switchModel = (id: string) => {
     setActiveModel(id);
     setToast({ msg: "Now using " + modelName(id) });
+  };
+
+  const gapReview = {
+    draft: gapDraft,
+    consent: externalConsent,
+    caps: externalCaps,
+    loading: externalLoading,
+    error: externalError,
+    searching: externalSearching,
+    filing: externalFiling,
+    provider: externalProvider,
+    activeModel,
+    models,
+    providers,
+    cards: recommendationCards,
+    selectedIds: selectedRecommendationIds,
+    expandedIds: expandedEvidenceIds,
+    onModelChange: switchModel,
+    onModelDownload,
+    onConsent: enableExternalSearch,
+    onSearch: runExternalSearch,
+    onToggleSelected: toggleRecommendationSelected,
+    onToggleEvidence: toggleEvidence,
+    onFileSelected: fileSelectedRecommendations,
+    onRevisePlan: externalRevisePrompt ? () => ask(externalRevisePrompt, { reset: true, mode: "plan" }) : undefined,
+    onDismiss: dismissGapResearch,
   };
 
   // ---- ingest ----

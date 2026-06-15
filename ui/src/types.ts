@@ -260,9 +260,14 @@ export interface Ctx {
       searching: ExternalProvider | null;
       filing: boolean;
       provider: ExternalProvider | null;
+      activeModel: string;
+      models: Model[];
+      providers: Provider[];
       cards: RecommendationCard[];
       selectedIds: Set<string>;
       expandedIds: Set<string>;
+      onModelChange: (id: string) => void;
+      onModelDownload: (model: Model, reachable: boolean) => void;
       onConsent: () => void;
       onSearch: (provider: ExternalProvider) => void;
       onToggleSelected: (id: string) => void;

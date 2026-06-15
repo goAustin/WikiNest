@@ -861,6 +861,40 @@ button { font-family: inherit; cursor: pointer; }
 .gap-provider-row { display: flex; flex-wrap: wrap; gap: 7px; }
 .gap-provider { display: inline-flex; align-items: center; gap: 6px; }
 .gap-provider:disabled { opacity: .65; cursor: wait; }
+.gap-models {
+  margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--line);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.gap-model-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+  font-family: var(--sans);
+}
+.gap-model-head span {
+  font: 700 10.5px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-faint);
+}
+.gap-model-head b {
+  min-width: 0; color: var(--ink-soft); font: 700 12.5px/1.2 var(--sans);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.gap-model-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.gap-model-chip {
+  min-width: 0; max-width: 176px; display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid var(--line); background: var(--raised); color: var(--ink-soft);
+  border-radius: 8px; padding: 5px 8px 5px 5px; font: 650 11.5px/1 var(--sans); cursor: pointer;
+}
+.gap-model-chip:hover:not(:disabled) { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-ink); }
+.gap-model-chip.active { border-color: var(--accent-line); background: var(--sheet); color: var(--ink); }
+.gap-model-chip.pending { color: var(--ink-mute); }
+.gap-model-chip:disabled { opacity: .5; cursor: not-allowed; }
+.gap-model-mono {
+  width: 17px; height: 17px; border-radius: 5px; flex: none; display: grid; place-items: center;
+  color: #fff; font-size: 10px; font-weight: 800; line-height: 1;
+}
+.gap-model-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gap-model-tag {
+  flex: none; border-radius: 4px; border: 1px solid var(--accent-line); background: var(--accent-soft);
+  color: var(--accent-ink); padding: 1px 4px; font: 800 9px/1 var(--sans); text-transform: uppercase;
+}
 .gap-cards {
   margin-top: 12px; display: flex; flex-direction: column; gap: 9px;
 }
