@@ -22,6 +22,12 @@ export const SUMMARY_TYPE: TopicType = {
   rule: "the condensed view of a single ingested source (one per source)",
 };
 
+const ZH_SUMMARY_TYPE: TopicType = {
+  id: "summary",
+  label: "摘要",
+  rule: "单个导入来源的浓缩视图（每个来源一个）",
+};
+
 /** The built-in templates: the schema-switch options for existing topics. `knowledge`
  *  doubles as the fallback for vaults with no schema.json (= exactly the pre-phase-7
  *  taxonomy) and for new topics created without KNOWLEDGE elements. */
@@ -64,6 +70,7 @@ export function templateById(id: string | undefined): { id: string; label: strin
 // A type id must be a single lowercase word: it's written as `**Type:** <Id>` in page
 // bodies and matched back by classify()'s `(\w+)` capture.
 const TYPE_ID = /^[a-z][a-z0-9]*$/;
+const HAN = /[\u3400-\u9fff\uf900-\ufaff]/;
 
 /** One user-defined KNOWLEDGE element from the new-topic form: the label is the
  *  sidebar group the UI shows; the optional rule is the user's "what belongs here"
@@ -74,26 +81,43 @@ export interface KnowledgeElement {
 }
 
 /**
- * Turn the user's KNOWLEDGE elements into the vault's schema types. Ids derive from
- * labels (lowercased, non-alphanumerics stripped — the `**Type:** <Id>` word); rows
- * with an empty label, an unusable id, or a duplicate id are dropped. The engine's
+ * Turn the user's KNOWLEDGE elements into the vault's schema types. ASCII labels keep
+ * deriving ids from labels (lowercased, non-alphanumerics stripped — the `**Type:** <Id>`
+ * word). Non-Latin labels get stable generated ids (`type1`, `type2`, …) so valid
+ * Chinese labels do not collapse into the English fallback taxonomy. Rows with an
+ * empty label, an unusable ASCII id, or a duplicate id/label are dropped. The engine's
  * `summary` type is always appended. Returns null when nothing valid remains, so the
  * caller can fall back to the default taxonomy.
  */
 export function typesFromElements(elements: KnowledgeElement[]): TopicType[] | null {
   const out: TopicType[] = [];
   const seen = new Set<string>();
+  const seenLabels = new Set<string>();
   for (const e of elements) {
     const label = (typeof e?.label === "string" ? e.label : "").trim();
-    const id = label.toLowerCase().replace(/[^a-z0-9]/g, "");
-    if (!label || !TYPE_ID.test(id) || seen.has(id) || id === SUMMARY_TYPE.id) continue;
+    const asciiId = label.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const id = TYPE_ID.test(asciiId) ? asciiId : HAN.test(label) ? nextGeneratedTypeId(seen) : "";
+    const labelKey = label.toLocaleLowerCase();
+    if (!label || !TYPE_ID.test(id) || seen.has(id) || seenLabels.has(labelKey) || id === SUMMARY_TYPE.id) continue;
     seen.add(id);
+    seenLabels.add(labelKey);
     const rule = (typeof e.rule === "string" ? e.rule : "").trim() || `a page that belongs under "${label}"`;
     out.push({ id, label, rule });
   }
   if (out.length === 0) return null;
-  out.push(SUMMARY_TYPE);
+  out.push(summaryTypeForLabels(out.map((t) => t.label)));
   return out;
+}
+
+function nextGeneratedTypeId(seen: ReadonlySet<string>): string {
+  for (let i = 1; ; i++) {
+    const id = `type${i}`;
+    if (!seen.has(id)) return id;
+  }
+}
+
+function summaryTypeForLabels(labels: string[]): TopicType {
+  return labels.some((label) => HAN.test(label)) ? ZH_SUMMARY_TYPE : SUMMARY_TYPE;
 }
 
 /**
@@ -122,7 +146,7 @@ export async function readSchema(dir: string): Promise<TopicSchema> {
     /* absent or corrupt — fall back below */
   }
   if (types.length === 0) return { types: [...templateById("knowledge").types] };
-  if (!types.some((t) => t.id === SUMMARY_TYPE.id)) types.push(SUMMARY_TYPE);
+  if (!types.some((t) => t.id === SUMMARY_TYPE.id)) types.push(summaryTypeForLabels(types.map((t) => t.label)));
   return { types };
 }
 

@@ -82,10 +82,16 @@ async function main(): Promise<void> {
     check("empty / duplicate-id elements are dropped", derived?.filter((t) => t.id !== "summary").length === 2);
     check("the summary type is always appended", !!derived && derived[derived.length - 1].id === "summary");
     check("no valid elements → null (caller falls back)", typesFromElements([{ label: "!!!" }]) === null);
+    const chinese = typesFromElements([{ label: "咖啡豆" }]);
+    check("Chinese element labels get generated ASCII ids", chinese?.some((t) => t.id === "type1" && t.label === "咖啡豆") === true);
+    check("Chinese custom schemas use a Chinese summary label", chinese?.find((t) => t.id === "summary")?.label === "摘要");
 
     // --- createTopic: eager provisioning from elements, established vaults untouched ---
     const created = await core.createTopic("schema-check-create", [{ label: "Cuisine", rule: "food" }]);
     check("createTopic returns the element-derived types", created.types.some((t) => t.id === "cuisine"));
+    const createdChinese = await core.createTopic("schema-check-create-cn", [{ label: "咖啡豆" }]);
+    check("createTopic preserves Chinese element labels", createdChinese.types.some((t) => t.id === "type1" && t.label === "咖啡豆"));
+    check("createTopic preserves English element id behavior", created.types.some((t) => t.id === "cuisine"));
     const again = await core.createTopic("schema-check-create", [{ label: "People" }]);
     check("createTopic on an established vault keeps its schema", again.types.some((t) => t.id === "cuisine") && !again.types.some((t) => t.id === "people"));
     const noElements = await core.createTopic("schema-check-noel");
