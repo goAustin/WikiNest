@@ -13,12 +13,42 @@ const OPENCLI_BIN = process.env.OPENCLI_BIN?.trim() || "opencli";
 const TIMEOUT_MS = 5_000;
 const MAX_OUTPUT = 32_000;
 const MAX_RESULTS = 10;
+const BACKGROUND_WINDOW_ARGS = ["--window", "background"];
 const OPENCLI_INSTALL_GUIDANCE =
   "Install OpenCLI with `npm install -g @jackwener/opencli` (requires Node.js >= 20), install the Browser Bridge extension, run `opencli doctor`, then restart the server.";
 const OPENCLI_ENV = {
   ...process.env,
-  OPENCLI_WINDOW: process.env.OPENCLI_WINDOW?.trim() || "background",
+  OPENCLI_WINDOW: "background",
 };
+
+function refocusLlmWiki(url: string | undefined): void {
+  if (process.platform !== "darwin" || !url) return;
+  let target: URL;
+  try {
+    target = new URL(url);
+  } catch {
+    return;
+  }
+  const prefix = `${target.origin}/`;
+  const script = `
+set targetPrefix to ${JSON.stringify(prefix)}
+tell application "Google Chrome"
+  repeat with w in windows
+    set tabIndex to 1
+    repeat with t in tabs of w
+      if (URL of t) starts with targetPrefix then
+        set active tab index of w to tabIndex
+        set index of w to 1
+        activate
+        return
+      end if
+      set tabIndex to tabIndex + 1
+    end repeat
+  end repeat
+end tell
+`;
+  execFile("/usr/bin/osascript", ["-e", script], { timeout: 2_000 }, () => {});
+}
 
 interface CommandResult {
   ok: boolean;
@@ -29,9 +59,11 @@ interface CommandResult {
   code?: string | number;
 }
 
-function runOpenCli(args: string[], opts: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<CommandResult> {
+function runOpenCli(args: string[], opts: { signal?: AbortSignal; timeoutMs?: number; refocusUrl?: string } = {}): Promise<CommandResult> {
   return new Promise((resolve) => {
-    execFile(OPENCLI_BIN, args, { timeout: opts.timeoutMs ?? TIMEOUT_MS, maxBuffer: MAX_OUTPUT, signal: opts.signal, env: OPENCLI_ENV }, (err, stdout, stderr) => {
+    const env = { ...OPENCLI_ENV, ...(opts.refocusUrl ? { LLM_WIKI_REFOCUS_URL: opts.refocusUrl } : {}) };
+    const child = execFile(OPENCLI_BIN, args, { timeout: opts.timeoutMs ?? TIMEOUT_MS, maxBuffer: MAX_OUTPUT, signal: opts.signal, env }, (err, stdout, stderr) => {
+      refocusLlmWiki(opts.refocusUrl);
       const output = `${stdout ?? ""}${stderr ?? ""}`.trim();
       if (!err) {
         resolve({ ok: true, missing: false, stdout: stdout ?? "", stderr: stderr ?? "", output });
@@ -40,22 +72,19 @@ function runOpenCli(args: string[], opts: { signal?: AbortSignal; timeoutMs?: nu
       const e = err as NodeJS.ErrnoException & { code?: string | number; killed?: boolean };
       resolve({ ok: false, missing: e.code === "ENOENT", stdout: stdout ?? "", stderr: stderr ?? "", output: output || e.message, code: e.code });
     });
+    if (opts.refocusUrl) {
+      for (const delay of [250, 900, 1_800]) {
+        const timer = setTimeout(() => refocusLlmWiki(opts.refocusUrl), delay);
+        timer.unref?.();
+      }
+    }
+    child.on("spawn", () => refocusLlmWiki(opts.refocusUrl));
   });
 }
 
 function shortReason(output: string): string {
   const first = output.split(/\r?\n/).map((line) => line.trim()).find(Boolean);
   return first ? first.slice(0, 240) : "command unavailable";
-}
-
-function browserAdaptersUnavailable(output: string): boolean {
-  const text = output.toLowerCase();
-  return (
-    /browser[-\s]+backed adapters?.*unavailable/.test(text) ||
-    /browser adapters?.*unavailable/.test(text) ||
-    /browser.*unavailable/.test(text) ||
-    /playwright.*(missing|not installed|unavailable|failed)/.test(text)
-  );
 }
 
 async function providerCapability(id: ExternalProvider, label: string, args: string[]): Promise<ExternalProviderCapability | null> {
@@ -66,23 +95,13 @@ async function providerCapability(id: ExternalProvider, label: string, args: str
 }
 
 export async function externalCapabilities(): Promise<ExternalCapabilitiesResult> {
-  const doctor = await runOpenCli(["doctor"]);
-  if (doctor.missing) {
+  const version = await runOpenCli(["--version"]);
+  if (version.missing) {
     return {
       installed: false,
       setupRequired: true,
       providers: [],
       message: `OpenCLI is not installed or not on PATH. ${OPENCLI_INSTALL_GUIDANCE}`,
-    };
-  }
-
-  if (!doctor.ok || browserAdaptersUnavailable(doctor.output)) {
-    return {
-      installed: true,
-      setupRequired: true,
-      providers: [],
-      message: "OpenCLI is installed, but browser-backed adapters are not available. Run `opencli doctor` for setup details.",
-      doctor: { ok: doctor.ok, ...(doctor.output ? { output: shortReason(doctor.output) } : {}) },
     };
   }
 
@@ -98,7 +117,6 @@ export async function externalCapabilities(): Promise<ExternalCapabilitiesResult
       setupRequired: true,
       providers: [],
       message: "OpenCLI is installed, but no supported read-only search providers are available.",
-      doctor: { ok: true, ...(doctor.output ? { output: shortReason(doctor.output) } : {}) },
     };
   }
 
@@ -107,7 +125,6 @@ export async function externalCapabilities(): Promise<ExternalCapabilitiesResult
     setupRequired: false,
     providers,
     message: "OpenCLI external search is available for this session.",
-    doctor: { ok: true },
   };
 }
 
@@ -138,17 +155,17 @@ export function buildOpenCliSearchCommand(input: Pick<ExternalSearchRequest, "pr
   const query = assertSafeQuery(input.query);
   const limit = limitOf(input.limit);
   if (input.provider === "reddit") {
-    return { kind: "search", provider: "reddit", limit, args: ["reddit", "search", query, "--limit", String(limit), "-f", "json"] };
+    return { kind: "search", provider: "reddit", limit, args: ["reddit", "search", query, "--limit", String(limit), "-f", "json", ...BACKGROUND_WINDOW_ARGS] };
   }
   if (input.provider === "google") {
-    return { kind: "search", provider: "google", limit, args: ["google", "search", query, "--limit", String(limit), "-f", "json"] };
+    return { kind: "search", provider: "google", limit, args: ["google", "search", query, "--limit", String(limit), "-f", "json", ...BACKGROUND_WINDOW_ARGS] };
   }
   throw new Error("unsupported external provider");
 }
 
 export function buildOpenCliRedditReadCommand(postUrlOrId: string): OpenCliCommand {
   const target = assertSafeQuery(postUrlOrId);
-  return { kind: "reddit-read", provider: "reddit", limit: 1, args: ["reddit", "read", target, "--depth", "2", "-f", "json"] };
+  return { kind: "reddit-read", provider: "reddit", limit: 1, args: ["reddit", "read", target, "--depth", "2", "-f", "json", ...BACKGROUND_WINDOW_ARGS] };
 }
 
 function parseJson(stdout: string): unknown {
@@ -235,8 +252,8 @@ export function normalizeOpenCliResults(provider: ExternalProvider, raw: unknown
   return out;
 }
 
-async function runJsonCommand(command: OpenCliCommand, signal?: AbortSignal): Promise<unknown> {
-  const result = await runOpenCli(command.args, { signal, timeoutMs: 15_000 });
+async function runJsonCommand(command: OpenCliCommand, signal?: AbortSignal, refocusUrl?: string): Promise<unknown> {
+  const result = await runOpenCli(command.args, { signal, timeoutMs: 15_000, refocusUrl });
   if (result.missing) throw new Error(`OpenCLI is not installed or not on PATH. ${OPENCLI_INSTALL_GUIDANCE}`);
   if (!result.ok) {
     if (result.code === 66) return [];
@@ -245,9 +262,9 @@ async function runJsonCommand(command: OpenCliCommand, signal?: AbortSignal): Pr
   return parseJson(result.stdout);
 }
 
-export async function externalSearch(input: ExternalSearchRequest, opts: { signal?: AbortSignal; model?: string } = {}): Promise<ExternalSearchResponse> {
+export async function externalSearch(input: ExternalSearchRequest, opts: { signal?: AbortSignal; model?: string; refocusUrl?: string } = {}): Promise<ExternalSearchResponse> {
   const command = buildOpenCliSearchCommand(input);
-  const raw = await runJsonCommand(command, opts.signal);
+  const raw = await runJsonCommand(command, opts.signal, opts.refocusUrl);
   const results = normalizeOpenCliResults(command.provider, raw, command.limit);
   try {
     const cards = await synthesizeRecommendationCards(input, results, opts);

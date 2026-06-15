@@ -19,9 +19,10 @@ function throws(label: string, fn: () => unknown): void {
 }
 
 const reddit = buildOpenCliSearchCommand({ provider: "reddit", query: "Jongno Seoul dinner recommendations Reddit", limit: 5 });
-check("reddit search command is allowlisted argv", reddit.args.join("\0") === ["reddit", "search", "Jongno Seoul dinner recommendations Reddit", "--limit", "5", "-f", "json"].join("\0"));
+check("reddit search command is allowlisted argv", reddit.args.join("\0") === ["reddit", "search", "Jongno Seoul dinner recommendations Reddit", "--limit", "5", "-f", "json", "--window", "background"].join("\0"));
 const google = buildOpenCliSearchCommand({ provider: "google", query: "Jongno Seoul dinner recommendations", limit: 99 });
 check("google search command clamps limit", google.args.includes("10"));
+check("google search command opens in background", google.args.slice(-2).join(" ") === "--window background");
 throws("unsupported provider rejected", () => buildOpenCliSearchCommand({ provider: "bing" as never, query: "x", limit: 1 }));
 throws("shell separator rejected", () => buildOpenCliSearchCommand({ provider: "reddit", query: "dinner; rm -rf .", limit: 1 }));
 throws("subshell syntax rejected", () => buildOpenCliSearchCommand({ provider: "reddit", query: "dinner $(whoami)", limit: 1 }));

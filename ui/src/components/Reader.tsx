@@ -44,7 +44,12 @@ function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }
         {draft.context?.heading && <><span>Section</span><b>{draft.context.heading}</b></>}
       </div>
       <div className="gap-external">
-        {review.loading ? (
+        {!review.consent ? (
+          <div className="gap-consent">
+            <span>External search can send this query to OpenCLI providers for this browser session.</span>
+            <button type="button" onClick={review.onConsent}>Enable external search</button>
+          </div>
+        ) : review.loading ? (
           <div className="gap-status"><span className="file-spin" /> Checking OpenCLI...</div>
         ) : review.error ? (
           <div className="gap-setup">{review.error}</div>
@@ -52,11 +57,6 @@ function GapResearchReview({ draft, ctx }: { draft: GapResearchDraft; ctx: Ctx }
           <div className="gap-setup">
             {review.caps.message}
             {review.caps.doctor?.output && <code>{review.caps.doctor.output}</code>}
-          </div>
-        ) : review.caps && !review.consent ? (
-          <div className="gap-consent">
-            <span>External search can send this query to OpenCLI providers for this browser session.</span>
-            <button type="button" onClick={review.onConsent}>Enable external search</button>
           </div>
         ) : review.caps ? (
           <div className="gap-providers">

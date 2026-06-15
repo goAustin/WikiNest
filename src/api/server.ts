@@ -73,6 +73,18 @@ function str(v: unknown): string | undefined {
   return typeof v === "string" && v.trim() ? v.trim() : undefined;
 }
 
+function requestOrigin(req: IncomingMessage): string | undefined {
+  const origin = str(req.headers.origin);
+  if (origin) return origin;
+  const referer = str(req.headers.referer);
+  if (!referer) return undefined;
+  try {
+    return new URL(referer).origin;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Which topic (workspace) a request targets; absent ⇒ the built-in `default` vault. */
 function topicOf(v: unknown): string {
   return str(v) ?? "default";
@@ -145,7 +157,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
         query,
         ...(Object.keys(context).length ? { context } : {}),
         ...(body.limit != null ? { limit: Number(body.limit) } : {}),
-      }, { signal: controller.signal, model: str(body.model) }));
+      }, { signal: controller.signal, model: str(body.model), refocusUrl: requestOrigin(req) }));
     } catch (err) {
       return send(res, 400, { error: (err as Error).message });
     }

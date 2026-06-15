@@ -176,7 +176,7 @@ export function externalCapabilities(): Promise<ExternalCapabilitiesResult> {
 }
 
 /** Read-only external search through the fixed OpenCLI allowlist. */
-export function externalSearch(req: ExternalSearchRequest, opts: { signal?: AbortSignal; model?: string } = {}): Promise<ExternalSearchResponse> {
+export function externalSearch(req: ExternalSearchRequest, opts: { signal?: AbortSignal; model?: string; refocusUrl?: string } = {}): Promise<ExternalSearchResponse> {
   return openCliSearch(req, opts);
 }
 

@@ -272,6 +272,7 @@ export function App() {
 
   const onResearchGap = useCallback((draft: GapResearchDraft) => {
     setGapDraft(draft);
+    setExternalConsent(false);
     setExternalCaps(null);
     setExternalError("");
     setExternalSearching(null);
@@ -281,6 +282,13 @@ export function App() {
     setSelectedRecommendationIds(new Set());
     setExpandedEvidenceIds(new Set());
     setExternalRevisePrompt("");
+    setExternalLoading(false);
+  }, []);
+
+  const enableExternalSearch = useCallback(() => {
+    setExternalConsent(true);
+    setExternalCaps(null);
+    setExternalError("");
     setExternalLoading(true);
     void api.getExternalCapabilities()
       .then((caps) => setExternalCaps(caps))
@@ -440,7 +448,7 @@ export function App() {
     cards: recommendationCards,
     selectedIds: selectedRecommendationIds,
     expandedIds: expandedEvidenceIds,
-    onConsent: () => setExternalConsent(true),
+    onConsent: enableExternalSearch,
     onSearch: runExternalSearch,
     onToggleSelected: toggleRecommendationSelected,
     onToggleEvidence: toggleEvidence,
