@@ -1,5 +1,7 @@
 # WikiNest
 
+WikiNest is a local-first workspace for turning saved sources into a durable, queryable Markdown wiki with LLM assistance.
+
 WikiNest is built around three designs:
 
 - **Importer:** captures files or URLs into immutable `raw/` Markdown, choosing the right extractor per source: verbatim text, PDF text plus embedded images, vision OCR for screenshots, or MarkItDown for Office/HTML/CSV/audio formats. The agent then turns the captured source into typed wiki pages, backlinks, index entries, and one operation log entry.
