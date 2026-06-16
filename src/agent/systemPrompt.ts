@@ -1,7 +1,7 @@
 // System prompt for the read-only query path. The grounded, citation-backed answer
 // is emergent from loop + tools + this prompt. The prompt is a tuning surface;
-// co-evolve it (and WIKI_SCHEMA.md) when answers drift, rather than hard-coding
-// behavior.
+// co-evolve it (and src/prompts/WIKI_SCHEMA.md) when answers drift, rather than
+// hard-coding behavior.
 
 export interface PromptOptions {
   /** Directory (relative to root) the wiki lives in. */

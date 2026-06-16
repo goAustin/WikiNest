@@ -1,6 +1,6 @@
 // Write-mode system prompts for the mutating operations (Phase 2.2 / 2.3 / 7). They
 // extend the discipline of the read-only query prompt (src/agent/systemPrompt.ts)
-// but authorize edits, and they mirror the WIKI_SCHEMA.md workflows verbatim so the
+// but authorize edits, and they mirror src/prompts/WIKI_SCHEMA.md workflows so the
 // schema stays the single tuning surface — co-evolve the schema, not these strings,
 // when the agent's behavior drifts. Since Phase 7 the page-type taxonomy is no longer
 // hardcoded here: callers pass the topic's types (vault schema.json) and the kind
@@ -98,7 +98,7 @@ ${categorizeRule(types)}
   created or updated — do not call another tool.`;
 }
 
-/** Phase 2.2 — ingest one source into the wiki (WIKI_SCHEMA "Ingest" workflow). */
+/** Phase 2.2 — ingest one source into the wiki (schema prompt "Ingest" workflow). */
 export function ingestSystemPrompt(opts: PromptOptions = {}): string {
   const wikiDir = opts.wikiDir ?? "wiki";
   const types = opts.types ?? templateById("knowledge").types;
@@ -124,7 +124,7 @@ Ingest workflow (follow in order):
    existing entry unchanged and your new entry after the last one.`;
 }
 
-/** Phase 2.3 — persist an approved answer as a durable page (WIKI_SCHEMA "Filing"). */
+/** Phase 2.3 — persist an approved answer as a durable page (schema prompt "Filing"). */
 export function fileAnswerSystemPrompt(opts: PromptOptions = {}): string {
   const wikiDir = opts.wikiDir ?? "wiki";
   const types = opts.types ?? templateById("knowledge").types;

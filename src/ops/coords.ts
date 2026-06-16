@@ -1,5 +1,5 @@
 // Phase 9 — deterministic guard for `**Coords:** <lat>, <lng>` lines (the geocoding
-// engine line on place pages, see WIKI_SCHEMA.md). The agent proposes coordinates at
+// engine line on place pages, see src/prompts/WIKI_SCHEMA.md). The agent proposes coordinates at
 // ingest time; this validator decides what may be COMMITTED: parseable, in-range,
 // non-degenerate, at most one per page, and only on pages whose schema type declares
 // `coords: true` (Phase 10 — geo is a per-topic opt-in). Anything else is stripped

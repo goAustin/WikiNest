@@ -103,6 +103,12 @@ WIKI_WORKSPACE=/path/to/workspace
 
 Optional geocoding support requires `OPENCAGE_API_KEY`.
 
+## Model Instructions
+
+The wiki maintenance conventions used by the product's LLM workflows live in
+[src/prompts/WIKI_SCHEMA.md](src/prompts/WIKI_SCHEMA.md). Update that file when the
+desired wiki behavior changes.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development workflow and pull request expectations.
