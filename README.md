@@ -8,6 +8,8 @@ WikiNest is built around three designs:
 - **Agent:** treats the wiki as a durable graph, not a chat transcript. It answers and plans from saved pages with citations, follows wikilinks, respects each topic's `schema.json`, marks missing facts as explicit `Gap` callouts, and commits every mutating operation as one reversible vault commit.
 - **OpenCLI:** provides opt-in external gap research. When the wiki lacks context, WikiNest can search Reddit, Google, Xiaohongshu, or Bilibili through OpenCLI, synthesize recommendation cards, and file only user-approved findings back through the normal ingest path.
 
+![WikiNest showing a grounded Seoul itinerary with map pins, collections, and source-cited chat](assets/readme/wikinest-trip-planner.png)
+
 ## Requirements
 
 - Node.js 20 or newer.
