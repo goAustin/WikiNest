@@ -138,6 +138,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for development workflow and pull request
 
 Do not commit `.env`, runtime vault data, generated indexes, or private planning notes. See [SECURITY.md](SECURITY.md) for reporting guidance.
 
+## Acknowledgements
+
+WikiNest is inspired by [Andrej Karpathy](https://karpathy.ai/)'s LLM-wiki concept: a personal, evolving wiki that gives an LLM durable, user-curated context.
+
 ## License
 
 Licensed under the MIT License. See [LICENSE](LICENSE).
