@@ -69,7 +69,7 @@ async function main(): Promise<void> {
   }
 
   // --- throwaway, seeded workspace (never the real one) ---
-  const ws = await mkdtemp(join(tmpdir(), "llm-wiki-e2e-"));
+  const ws = await mkdtemp(join(tmpdir(), "wikinest-e2e-"));
   process.env.WIKI_WORKSPACE = ws;
   process.env.API_PORT = String(API_PORT);
 
@@ -78,7 +78,7 @@ async function main(): Promise<void> {
   // core's supported inputs (no network needed). WIKI_WORKSPACE is the topics
   // *container*; the default topic's vault is provisioned at `ws/topics/default` on
   // first use.
-  const srcDir = await mkdtemp(join(tmpdir(), "llm-wiki-e2e-src-"));
+  const srcDir = await mkdtemp(join(tmpdir(), "wikinest-e2e-src-"));
   const notePath = join(srcDir, "note.md");
   await writeFile(
     notePath,

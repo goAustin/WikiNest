@@ -352,7 +352,7 @@ function primaryPage(touched: string[]): string | undefined {
  */
 export async function saveUpload(filename: string, bytes: Buffer): Promise<UploadResult> {
   const safe = basename(filename ?? "").replace(/[/\\]/g, "").trim() || "upload";
-  const dir = await mkdtemp(join(tmpdir(), "llm-wiki-upload-"));
+  const dir = await mkdtemp(join(tmpdir(), "wikinest-upload-"));
   const abs = join(dir, safe);
   await writeFile(abs, bytes);
   return { path: abs };

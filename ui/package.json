@@ -1,5 +1,5 @@
 {
-  "name": "llm-wiki-ui",
+  "name": "wikinest-ui",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -8,7 +8,7 @@
   "engines": {
     "node": ">=20"
   },
-  "description": "LLM-Wiki client — warm paper-like knowledge-base UI (ported from the Claude Design handoff).",
+  "description": "WikiNest client — warm paper-like knowledge-base UI.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

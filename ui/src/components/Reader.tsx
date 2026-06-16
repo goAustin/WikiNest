@@ -757,7 +757,7 @@ export function Sidebar({
     <aside className="sidebar">
       <div className="brand">
         <div className="brand-mark">W</div>
-        <div className="brand-name">LLM-Wiki<small>personal</small></div>
+        <div className="brand-name">WikiNest<small>personal</small></div>
       </div>
       <TopicSwitcher
         topics={topics}

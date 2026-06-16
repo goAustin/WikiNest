@@ -16,7 +16,7 @@ function check(label: string, cond: boolean): void {
 }
 
 async function main(): Promise<void> {
-  const ws = await mkdtemp(join(tmpdir(), "llm-wiki-schema-"));
+  const ws = await mkdtemp(join(tmpdir(), "wikinest-schema-"));
   process.env.WIKI_WORKSPACE = ws;
 
   // Import after WIKI_WORKSPACE is set so vaults resolve into the temp container.
@@ -32,7 +32,7 @@ async function main(): Promise<void> {
     check("unknown template id falls back to knowledge", templateById("nope").id === "knowledge");
 
     // --- readSchema: tolerant read ---
-    const bare = await mkdtemp(join(tmpdir(), "llm-wiki-vault-"));
+    const bare = await mkdtemp(join(tmpdir(), "wikinest-vault-"));
     const missing = await readSchema(bare);
     check("missing schema.json → knowledge fallback", missing.types.some((t) => t.id === "entity"));
     await writeFile(join(bare, "schema.json"), "{ not json", "utf8");

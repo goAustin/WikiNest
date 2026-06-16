@@ -90,7 +90,7 @@ async function waitForLoggedArgs(logPath: string, pred: (entry: OpenCliLogEntry)
 }
 
 async function main(): Promise<void> {
-  const tmp = await mkdtemp(join(tmpdir(), "llm-wiki-gap-e2e-"));
+  const tmp = await mkdtemp(join(tmpdir(), "wikinest-gap-e2e-"));
   const ws = join(tmp, "workspace");
   const stubPath = join(tmp, "opencli-stub.mjs");
   const logPath = join(tmp, "opencli-args.jsonl");
@@ -190,7 +190,7 @@ process.exit(1);
     check("gap research sends the edited query", search?.args[2] === "Ikseon-dong dinner");
     check("OpenCLI search passes a background browser window flag", !!search && search.args.slice(-2).join(" ") === "--window background");
     check("OpenCLI search forces the background window environment", search?.envWindow === "background");
-    check("OpenCLI search receives the LLM-Wiki refocus URL", search?.refocusUrl === uiUrl);
+    check("OpenCLI search receives the WikiNest refocus URL", search?.refocusUrl === uiUrl);
     check("no console errors during the gap research run", consoleErrors.length === 0);
     if (consoleErrors.length) consoleErrors.forEach((e) => process.stdout.write(`      console: ${e}\n`));
   } finally {

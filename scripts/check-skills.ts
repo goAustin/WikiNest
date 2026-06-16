@@ -17,7 +17,7 @@ function check(label: string, cond: boolean): void {
 }
 
 async function main(): Promise<void> {
-  const ws = await mkdtemp(join(tmpdir(), "llm-wiki-skills-"));
+  const ws = await mkdtemp(join(tmpdir(), "wikinest-skills-"));
   process.env.WIKI_WORKSPACE = ws;
 
   // Import after WIKI_WORKSPACE is set so vaults resolve into the temp container.
@@ -43,7 +43,7 @@ async function main(): Promise<void> {
     check("folded (>-) description joins to one line", !!tp && !tp.description.includes("\n"));
 
     // --- registry: broken package skipped, missing dir empty ---
-    const fakeRoot = await mkdtemp(join(tmpdir(), "llm-wiki-skdir-"));
+    const fakeRoot = await mkdtemp(join(tmpdir(), "wikinest-skdir-"));
     await mkdir(join(fakeRoot, "broken"));
     await writeFile(join(fakeRoot, "broken", "SKILL.md"), "no frontmatter here\n", "utf8");
     await mkdir(join(fakeRoot, "good"));

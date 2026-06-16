@@ -1,6 +1,6 @@
-# LLM-Wiki
+# WikiNest
 
-LLM-Wiki is a local-first knowledge workspace for building, querying, and maintaining Markdown wiki vaults with LLM assistance. It provides a Node API server, a Vite/React UI, per-topic wiki storage, deterministic validation scripts, and optional model-backed workflows for chat, ingest, file answering, geocoding, and external research.
+WikiNest is a local-first knowledge workspace for building, querying, and maintaining Markdown wiki vaults with LLM assistance. It provides a Node API server, a Vite/React UI, per-topic wiki storage, deterministic validation scripts, and optional model-backed workflows for chat, ingest, file answering, geocoding, and external research.
 
 ## Features
 

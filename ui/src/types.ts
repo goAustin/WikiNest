@@ -1,4 +1,4 @@
-/* Shared types for the LLM-Wiki client.
+/* Shared types for the WikiNest client.
    Mirrors the shape of the mock data; when the 3.1 Core↔UI API lands, the
    data layer is what gets swapped — these types are the contract the UI reads. */
 

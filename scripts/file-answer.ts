@@ -68,7 +68,7 @@ async function main(): Promise<void> {
   }
 
   process.stderr.write(
-    "llm-wiki — ask a question, then optionally file the answer.\nType a question, or Ctrl-D to exit.\n\n",
+    "WikiNest — ask a question, then optionally file the answer.\nType a question, or Ctrl-D to exit.\n\n",
   );
   const rl = createInterface({ input: process.stdin, output: process.stderr });
 

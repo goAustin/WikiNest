@@ -27,7 +27,7 @@ async function readSse(res: Response): Promise<Array<Record<string, unknown>>> {
 }
 
 async function main(): Promise<void> {
-  const ws = await mkdtemp(join(tmpdir(), "llm-wiki-api-"));
+  const ws = await mkdtemp(join(tmpdir(), "wikinest-api-"));
   process.env.WIKI_WORKSPACE = ws;
   process.env.OPENCLI_BIN = join(ws, "missing-opencli");
 

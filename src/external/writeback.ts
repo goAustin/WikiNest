@@ -85,7 +85,7 @@ export function buildExternalResearchTranscript(req: ExternalFileRequest, retrie
 export async function writeExternalResearchTranscript(req: ExternalFileRequest): Promise<{ path: string; retrievedAt: string }> {
   if (req.cards.length === 0) throw new Error("at least one recommendation card is required");
   const retrievedAt = new Date().toISOString();
-  const dir = await mkdtemp(join(tmpdir(), "llm-wiki-external-"));
+  const dir = await mkdtemp(join(tmpdir(), "wikinest-external-"));
   const seed = req.context?.gapText || req.query || "external research";
   const stamp = retrievedAt.replace(/[-:.TZ]/g, "").slice(0, 14);
   const path = join(dir, `external-research-${slugify(seed).slice(0, 48)}-${stamp}.md`);

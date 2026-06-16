@@ -7,7 +7,7 @@ import { DEFAULT_PORT, startServer } from "../src/api/server.js";
 
 async function main(): Promise<void> {
   const server = await startServer(DEFAULT_PORT);
-  process.stdout.write(`LLM-Wiki API listening on http://localhost:${DEFAULT_PORT}\n`);
+  process.stdout.write(`WikiNest API listening on http://localhost:${DEFAULT_PORT}\n`);
   const shutdown = () => server.close(() => process.exit(0));
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);

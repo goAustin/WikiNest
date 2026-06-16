@@ -1,5 +1,5 @@
 {
-  "name": "llm-wiki",
+  "name": "wikinest",
   "version": "1.0.0",
   "private": true,
   "description": "Local-first Markdown wiki workspace with LLM-assisted querying, ingest, and organization.",
@@ -31,7 +31,7 @@
     "knowledge-base",
     "local-first"
   ],
-  "author": "LLM-Wiki contributors",
+  "author": "WikiNest contributors",
   "license": "MIT",
   "packageManager": "pnpm@9.15.0",
   "engines": {

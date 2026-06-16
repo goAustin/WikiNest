@@ -32,7 +32,7 @@ export interface CommitMeta {
 }
 
 /** Fixed identity for vault commits — the agent acts on the user's behalf. */
-const AUTHOR = { name: "LLM-Wiki", email: "agent@llm-wiki.local" } as const;
+const AUTHOR = { name: "WikiNest", email: "agent@wikinest.local" } as const;
 
 /**
  * Files the vault keeps but never commits, so they stay out of operation history and

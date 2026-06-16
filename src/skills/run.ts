@@ -29,7 +29,7 @@ export async function runSkillScript(
   outAbs: string,
   signal: AbortSignal,
 ): Promise<void> {
-  const tmp = await mkdtemp(join(tmpdir(), "llm-wiki-skill-"));
+  const tmp = await mkdtemp(join(tmpdir(), "wikinest-skill-"));
   const specPath = join(tmp, "spec.json");
   await writeFile(specPath, spec, "utf8");
 

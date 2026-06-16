@@ -137,7 +137,7 @@ async function main(): Promise<void> {
 
   // REPL
   process.stderr.write(
-    `llm-wiki agent — ask questions about the wiki${cli.writesAllowed ? " (writes ENABLED)" : ""}.\n` +
+    `WikiNest agent — ask questions about the wiki${cli.writesAllowed ? " (writes ENABLED)" : ""}.\n` +
       `Type a question, or Ctrl-D to exit.\n\n`,
   );
   const rl = createInterface({ input: process.stdin, output: process.stderr });
