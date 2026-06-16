@@ -142,6 +142,16 @@ Do not commit `.env`, runtime vault data, generated indexes, or private planning
 
 WikiNest is inspired by [Andrej Karpathy](https://karpathy.ai/)'s LLM-wiki concept: a personal, evolving wiki that gives an LLM durable, user-curated context.
 
+WikiNest also builds on these open-source projects:
+
+- [React](https://react.dev/), [Vite](https://vite.dev/), and [TypeScript](https://www.typescriptlang.org/) for the web UI and TypeScript runtime.
+- [isomorphic-git](https://isomorphic-git.org/) for per-vault Git history, undo, and history views.
+- [MapLibre GL JS](https://maplibre.org/) and [OpenFreeMap](https://openfreemap.org/) for map rendering in travel plans.
+- [Microsoft MarkItDown](https://github.com/microsoft/markitdown), [PyMuPDF](https://pymupdf.readthedocs.io/), and [openpyxl](https://openpyxl.readthedocs.io/) for document ingest and generated spreadsheet artifacts.
+- [OpenCLI](https://github.com/jackwener/opencli) for optional user-triggered external research.
+- [Anthropic's TypeScript SDK](https://github.com/anthropics/anthropic-sdk-typescript), [dotenv](https://github.com/motdotla/dotenv), and [tsx](https://tsx.is/) for model integration and local development.
+- The BM25 retrieval path adapts ideas from a reference `markdown_kb` implementation for section parsing, tokenization, and ranked Markdown search.
+
 ## License
 
 Licensed under the MIT License. See [LICENSE](LICENSE).
