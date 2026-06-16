@@ -9,8 +9,8 @@ importers:
   .:
     devDependencies:
       '@anthropic-ai/sdk':
-        specifier: ^0.100.1
-        version: 0.100.1
+        specifier: ^0.104.2
+        version: 0.104.2
       '@types/node':
         specifier: ^25.9.1
         version: 25.9.1
@@ -29,8 +29,8 @@ importers:
 
 packages:
 
-  '@anthropic-ai/sdk@0.100.1':
-    resolution: {integrity: sha512-RANcEe7LpiLczkKGOwoXOTuFdPhuubS0i4xaAKOMpcqc55YO0mukgxppV7eygx3DXNjxWT6RYOLPyOy0aIAmwg==}
+  '@anthropic-ai/sdk@0.104.2':
+    resolution: {integrity: sha512-s1wEVDAtEwkS7Ajgep6PZKJLFqybRkmD3Byz+iVVsSpbDY0gjROXE9aOft6V3PMqynn3NTcycV5whga9tCzmKA==}
     hasBin: true
     peerDependencies:
       zod: ^3.25.0 || ^4.0.0
@@ -450,7 +450,7 @@ packages:
 
 snapshots:
 
-  '@anthropic-ai/sdk@0.100.1':
+  '@anthropic-ai/sdk@0.104.2':
     dependencies:
       json-schema-to-ts: 3.1.1
       standardwebhooks: 1.0.0
