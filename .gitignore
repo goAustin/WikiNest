@@ -1,5 +1,9 @@
 /AGENTS.md
 /CLAUDE.md
+/ARCHITECTURE.md
+/IMPLEMENTATION_PLAN.md
+/agent-loop-skeleton.md
+/llm-wiki.md
 /.claude/
 
 /node_modules/
