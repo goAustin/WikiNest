@@ -7,6 +7,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Ic } from "./icons";
 import { useLocale } from "../i18n";
+import { listTopics as listServerTopics } from "../api/client";
 
 export interface Topic {
   id: string;
@@ -23,8 +24,8 @@ export const TOPIC_COLORS = [
   "#b0832c", "#a85470", "#8a5fb0", "#5c6b7a",
 ];
 
-const STORE_KEY = "llmwiki.topics";
-const ACTIVE_KEY = "llmwiki.activeTopic";
+const STORE_KEY = "wikinest.topics";
+const ACTIVE_KEY = "wikinest.activeTopic";
 
 /** One KNOWLEDGE element being defined in the new-topic pop-up (mirrors the API's
  *  shape): the label becomes a sidebar Knowledge group; the rule guides the agent. */
@@ -40,6 +41,15 @@ export function newTopicId(): string {
 
 function defaultTopic(): Topic {
   return { id: DEFAULT_ID, name: "My Wiki", color: "#3a6ea5" };
+}
+
+function nameFromTopicId(id: string): string {
+  if (id === "trips") return "Trips";
+  return id
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ") || "New topic";
 }
 
 function loadTopics(): Topic[] {
@@ -82,6 +92,34 @@ export function useTopics(): TopicsApi {
   useEffect(() => {
     try { localStorage.setItem(ACTIVE_KEY, activeId); } catch { /* non-fatal */ }
   }, [activeId]);
+  useEffect(() => {
+    let cancelled = false;
+    listServerTopics()
+      .then(({ topics: serverTopics }) => {
+        if (cancelled) return;
+        setTopics((current) => {
+          let next = current;
+          for (const serverTopic of serverTopics) {
+            if (next.some((t) => t.id === serverTopic.id)) continue;
+            next = [
+              ...next,
+              {
+                id: serverTopic.id,
+                name: nameFromTopicId(serverTopic.id),
+                color: TOPIC_COLORS[next.length % TOPIC_COLORS.length],
+              },
+            ];
+          }
+          return next;
+        });
+      })
+      .catch(() => {
+        /* API unavailable during early dev-server startup — local topics still work. */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const switchTopic = (id: string) => setActiveId(id);
   const renameTopic = (id: string, name: string) =>

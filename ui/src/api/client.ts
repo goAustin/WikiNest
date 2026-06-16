@@ -18,6 +18,9 @@ export interface TopicType {
   /** True ⇒ this type's pages are single places that may carry a `**Coords:**` line. */
   coords?: boolean;
 }
+export interface TopicSummary {
+  id: string;
+}
 
 export interface PageSummary {
   path: string;
@@ -267,6 +270,11 @@ export function listPages(topic: string = DEFAULT_TOPIC): Promise<{ pages: PageS
 
 export function getPage(path: string, topic: string = DEFAULT_TOPIC): Promise<PageContent> {
   return getJson(`/page?path=${encodeURIComponent(path)}&topic=${encodeURIComponent(topic)}`);
+}
+
+/** Server-side topic vaults that already exist in the runtime workspace. */
+export function listTopics(): Promise<{ topics: TopicSummary[] }> {
+  return getJson("/topics");
 }
 
 /** Download URL for a skill-produced artifact (Phase 13) — used as a plain <a href>. */

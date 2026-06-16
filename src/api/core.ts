@@ -25,7 +25,7 @@ import { artifactId } from "../agent/tools/skillRun.js";
 import { KbIndex } from "../search/bm25.js";
 import { runQuery, CANNOT_CONFIRM_MESSAGE, NOT_INDEXED_MESSAGE } from "../search/query.js";
 import { rebuildIndex } from "../search/reindex.js";
-import { DEFAULT_TOPIC, deleteTopicVault, ensureTopicVault } from "../workspace.js";
+import { DEFAULT_TOPIC, deleteTopicVault, ensureTopicVault, listTopicVaultIds } from "../workspace.js";
 import { DEFAULT_MODEL, MODELS, modelById, PROVIDERS, probeLocal, type LocalProbe } from "../model/registry.js";
 import { COLLECTION_COLORS, newCollectionId, readCollections, writeCollections } from "./collections.js";
 import { readSchema, templateById, typesFromElements, writeSchema, type KnowledgeElement } from "./schema.js";
@@ -58,6 +58,11 @@ import type {
 } from "./types.js";
 
 const MD = /\.md$/i;
+
+/** Server-side topic vaults that already exist in the runtime workspace. */
+export async function listTopics(): Promise<{ topics: { id: string }[] }> {
+  return { topics: (await listTopicVaultIds()).map((id) => ({ id })) };
+}
 
 /** First `# Heading` text, else the filename without extension. */
 function titleOf(rel: string, markdown: string): string {

@@ -1,0 +1,8 @@
+{
+  "types": [
+    { "id": "location", "label": "Locations", "rule": "a city, region, or neighborhood the trip moves through or stays in", "coords": true },
+    { "id": "attraction", "label": "Attractions", "rule": "a specific sight, activity, or place worth visiting", "coords": true },
+    { "id": "cuisine", "label": "Cuisine", "rule": "a dish, food market, restaurant, or eating experience" },
+    { "id": "summary", "label": "Summaries", "rule": "the condensed view of a single ingested source (one per source)" }
+  ]
+}

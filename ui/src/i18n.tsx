@@ -286,7 +286,7 @@ const zh: Record<string, string> = {
 };
 
 const DICT: Record<Locale, Record<string, string> | undefined> = { en: undefined, zh };
-const STORAGE_KEY = "llmwiki.locale";
+const STORAGE_KEY = "wikinest.locale";
 
 function loadLocale(): Locale {
   try {

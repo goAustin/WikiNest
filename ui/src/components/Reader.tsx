@@ -708,12 +708,12 @@ export function Sidebar({
   // Collapsed groups/collections — persisted per topic + id so each workspace remembers its
   // own layout across reloads. Knowledge groups are keyed "grp:<label>"; collections by id.
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => {
-    try { return JSON.parse(localStorage.getItem("llmwiki-collapsed") || "{}"); } catch { return {}; }
+    try { return JSON.parse(localStorage.getItem("wikinest.collapsed") || "{}"); } catch { return {}; }
   });
   const ckey = (id: string) => activeTopicId + ":" + id;
   const isCollapsed = (id: string) => !!collapsed[ckey(id)];
   const persist = (next: Record<string, boolean>) => {
-    try { localStorage.setItem("llmwiki-collapsed", JSON.stringify(next)); } catch { /* storage full/blocked — non-fatal */ }
+    try { localStorage.setItem("wikinest.collapsed", JSON.stringify(next)); } catch { /* storage full/blocked — non-fatal */ }
     return next;
   };
   const toggleCollapse = (id: string, val: boolean) =>

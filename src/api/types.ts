@@ -34,6 +34,11 @@ export interface TopicSchema {
   types: TopicType[];
 }
 
+/** A server-side topic vault discovered under `workspace/topics/<id>/`. */
+export interface TopicSummary {
+  id: string;
+}
+
 export type PageGroup = "wiki" | "raw";
 
 /**

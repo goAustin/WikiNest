@@ -11,6 +11,7 @@
     "ask": "tsx scripts/ask.ts",
     "ingest": "tsx scripts/ingest.ts",
     "ingest:setup": "tsx scripts/ingest-setup.ts",
+    "demo:trips": "tsx scripts/demo-trips.ts",
     "check:ingest": "tsx scripts/check-ingest-convert.ts",
     "file-answer": "tsx scripts/file-answer.ts",
     "undo": "tsx scripts/undo.ts",

@@ -41,6 +41,27 @@ cp .env.example .env
 
 Fill in only the provider keys you plan to use. Deterministic checks do not require model API keys.
 
+## Try The Trips Demo
+
+Install the public sample Trips vault:
+
+```bash
+pnpm demo:trips
+```
+
+Then run the app:
+
+```bash
+pnpm serve
+cd ui
+pnpm dev
+```
+
+Open the UI and switch to the **Trips** topic. The demo vault includes travel page
+types, coordinates, a rendered map plan, source summaries, tips, warnings, and Gap
+callouts. It is synthetic sample data under `examples/trips/`; runtime copies live
+under ignored `workspace/topics/trips/`.
+
 ## Run Locally
 
 Start the API server from the repo root:

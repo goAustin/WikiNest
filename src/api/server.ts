@@ -290,6 +290,9 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
 
   // ---- topics ----
+  if (method === "GET" && path === "/api/topics") {
+    return send(res, 200, await core.listTopics());
+  }
   // Create: provision the vault eagerly with the user's KNOWLEDGE elements (the
   // page-type groups the sidebar shows).
   if (method === "POST" && path === "/api/topics") {

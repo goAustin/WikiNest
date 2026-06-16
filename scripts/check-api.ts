@@ -54,6 +54,12 @@ async function main(): Promise<void> {
     check('"Ada Lovelace" classified kind="entity"', ada?.kind === "entity");
     check("pages carry a derived title", ada?.title === "Ada Lovelace");
 
+    // --- topics: existing server vaults are discoverable by the UI ---
+    const topicsRes = await fetch(`${base}/api/topics`);
+    const topics = (await topicsRes.json()) as { topics: Array<Record<string, string>> };
+    check("GET /api/topics → 200", topicsRes.status === 200);
+    check("listTopics includes default vault", topics.topics.some((t) => t.id === "default"));
+
     // --- getPage: content + traversal containment ---
     const pageRes = await fetch(`${base}/api/page?path=${encodeURIComponent("wiki/index.md")}`);
     const page = (await pageRes.json()) as Record<string, unknown>;

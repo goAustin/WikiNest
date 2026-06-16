@@ -104,6 +104,20 @@ export async function ensureTopicVault(id: string = DEFAULT_TOPIC): Promise<stri
   return ensureWorkspace(topicVaultRoot(id));
 }
 
+/** Existing topic vault ids, sorted for stable UI discovery. Does not create vaults. */
+export async function listTopicVaultIds(): Promise<string[]> {
+  await migrateLegacyLayout();
+  try {
+    const entries = await readdir(join(topicsContainer(), "topics"), { withFileTypes: true });
+    return entries
+      .filter((e) => e.isDirectory() && !e.name.startsWith("."))
+      .map((e) => e.name)
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Permanently remove a topic's vault directory — its wiki/, raw/, git history and .kb
  * index, everything. Irreversible (the per-operation undo can't reach across this; the
