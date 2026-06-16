@@ -43,7 +43,7 @@
     "@anthropic-ai/sdk": "^0.100.1",
     "@types/node": "^25.9.1",
     "dotenv": "^17.4.2",
-    "isomorphic-git": "^1.38.3",
+    "isomorphic-git": "^1.38.4",
     "tsx": "^4.22.4",
     "typescript": "^6.0.3"
   }
