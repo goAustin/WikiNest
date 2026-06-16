@@ -1,16 +1,10 @@
 # WikiNest
 
-WikiNest is a local-first knowledge workspace for building, querying, and maintaining Markdown wiki vaults with LLM assistance. It provides a Node API server, a Vite/React UI, per-topic wiki storage, deterministic validation scripts, and optional model-backed workflows for chat, ingest, file answering, geocoding, and external research.
+WikiNest is built around three designs:
 
-## Features
-
-- Local wiki vaults stored under `workspace/topics/<topic>/`.
-- Markdown pages with schema-aware page types.
-- Per-vault Git history for undo and history inside the app.
-- BM25 indexing for local retrieval.
-- Optional model providers: Anthropic, OpenAI, DeepSeek, MiniMax, GLM, and Ollama.
-- React UI with a local API server.
-- Skill runner support for generated artifacts such as itinerary spreadsheets.
+- **Importer:** captures files or URLs into immutable `raw/` Markdown, choosing the right extractor per source: verbatim text, PDF text plus embedded images, vision OCR for screenshots, or MarkItDown for Office/HTML/CSV/audio formats. The agent then turns the captured source into typed wiki pages, backlinks, index entries, and one operation log entry.
+- **Agent:** treats the wiki as a durable graph, not a chat transcript. It answers and plans from saved pages with citations, follows wikilinks, respects each topic's `schema.json`, marks missing facts as explicit `Gap` callouts, and commits every mutating operation as one reversible vault commit.
+- **OpenCLI:** provides opt-in external gap research. When the wiki lacks context, WikiNest can search Reddit, Google, Xiaohongshu, or Bilibili through OpenCLI, synthesize recommendation cards, and file only user-approved findings back through the normal ingest path.
 
 ## Requirements
 
