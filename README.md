@@ -144,12 +144,13 @@ WikiNest is inspired by [Andrej Karpathy](https://karpathy.ai/)'s LLM-wiki conce
 
 WikiNest also builds on these open-source projects:
 
-- [React](https://react.dev/), [Vite](https://vite.dev/), and [TypeScript](https://www.typescriptlang.org/) for the web UI and TypeScript runtime.
+- [React](https://react.dev/), [React DOM](https://react.dev/reference/react-dom), [Vite](https://vite.dev/), [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react), and [TypeScript](https://www.typescriptlang.org/) for the web UI and TypeScript runtime.
 - [isomorphic-git](https://isomorphic-git.org/) for per-vault Git history, undo, and history views.
 - [MapLibre GL JS](https://maplibre.org/) and [OpenFreeMap](https://openfreemap.org/) for map rendering in travel plans.
 - [Microsoft MarkItDown](https://github.com/microsoft/markitdown), [PyMuPDF](https://pymupdf.readthedocs.io/), and [openpyxl](https://openpyxl.readthedocs.io/) for document ingest and generated spreadsheet artifacts.
 - [OpenCLI](https://github.com/jackwener/opencli) for optional user-triggered external research.
-- [Anthropic's TypeScript SDK](https://github.com/anthropics/anthropic-sdk-typescript), [dotenv](https://github.com/motdotla/dotenv), and [tsx](https://tsx.is/) for model integration and local development.
+- [Ollama](https://github.com/ollama/ollama), [Anthropic's TypeScript SDK](https://github.com/anthropics/anthropic-sdk-typescript), [dotenv](https://github.com/motdotla/dotenv), and [tsx](https://tsx.is/) for local model support, model integration, and local development.
+- [Newsreader](https://github.com/productiontype/Newsreader), [IBM Plex Sans](https://github.com/IBM/plex), and [IBM Plex Mono](https://github.com/IBM/plex) for the UI type system.
 - The BM25 retrieval path adapts ideas from a reference `markdown_kb` implementation for section parsing, tokenization, and ranked Markdown search.
 
 ## License
