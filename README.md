@@ -113,4 +113,4 @@ Do not commit `.env`, runtime vault data, generated indexes, or private planning
 
 ## License
 
-Licensed under the ISC License. See [LICENSE](LICENSE).
+Licensed under the MIT License. See [LICENSE](LICENSE).

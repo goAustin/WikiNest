@@ -32,7 +32,7 @@
     "local-first"
   ],
   "author": "LLM-Wiki contributors",
-  "license": "ISC",
+  "license": "MIT",
   "packageManager": "pnpm@9.15.0",
   "engines": {
     "node": ">=20"
