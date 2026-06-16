@@ -20,7 +20,7 @@ import { readSchema } from "../api/schema.js";
 import { rebuildIndex } from "../search/reindex.js";
 import { sanitizeCoordsLines } from "./coords.js";
 
-// Generous caps: ARCHITECTURE anticipates 10–15-file ingests, ~25–30 tool calls with
+// Generous caps: a normal ingest can touch 10–15 files and make ~25–30 tool calls with
 // read-before-write — well over the loop's default 20 turns, which would otherwise
 // abort a normal ingest into a rollback.
 const OP_MAX_TURNS = 50;

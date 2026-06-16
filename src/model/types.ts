@@ -1,9 +1,9 @@
-// Provider-neutral shapes for the model adapter (ARCHITECTURE §3.4).
+// Provider-neutral shapes for the model adapter.
 //
 // These types are the boundary the rest of the system speaks; only the concrete
 // provider files (e.g. anthropic.ts) import a vendor SDK and convert to/from
-// these shapes. Per agent-loop-skeleton §4, the internal message union is
-// `user | assistant` only — there is no `system` role; the system prompt is a
+// these shapes. The internal message union is `user | assistant` only — there is
+// no `system` role; the system prompt is a
 // separate argument on the request (see `CompleteOptions.system`).
 
 /** Who authored a message. No `system` — that's a top-level request option. */
@@ -52,9 +52,8 @@ export interface Message {
 
 /**
  * Model-facing description of a tool (name + JSON-schema input). This is a
- * different layer from the executable `Tool` interface in agent-loop-skeleton
- * §3 — it is only what the model is told about a tool. Tools are wired in
- * Phase 1; this shape exists so the adapter can already pass tool definitions.
+ * different layer from the executable `Tool` interface — it is only what the
+ * model is told about a tool.
  */
 export interface ToolDef {
   name: string;
@@ -120,9 +119,8 @@ export type ModelStream = AsyncIterable<ModelEvent> & {
 };
 
 /**
- * The one abstraction required up front (ARCHITECTURE §3.4). Streaming-capable
- * by design (agent-loop-skeleton §1/§6) so Phase 1's loop and Phase 3's UI
- * don't force an interface change. One concrete implementation per provider.
+ * The provider abstraction. Streaming-capable by design so the agent loop and UI
+ * can share one interface. One concrete implementation per provider.
  */
 export interface ModelProvider {
   stream(messages: Message[], opts?: CompleteOptions): ModelStream;

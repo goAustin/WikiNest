@@ -1,9 +1,9 @@
-// Normalization pipeline (agent-loop-skeleton §5). Runs before every model call
+// Normalization pipeline. Runs before every model call
 // and guarantees the message array is always API-valid. Each step is a pure,
 // independently testable function; `normalize` composes them and projects to the
 // wire `Message[]` the adapter accepts.
 //
-// Invariant (skeleton §7): every `tool_use` ends up with a matching `tool_result`
+// Invariant: every `tool_use` ends up with a matching `tool_result`
 // — a synthetic error result is injected for any that is missing, so the array is
 // valid even after an abort or a tool that never ran.
 

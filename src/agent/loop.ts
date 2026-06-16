@@ -1,13 +1,12 @@
-// The agent loop (agent-loop-skeleton §6). A single `while (true)` async
-// generator — no recursion — that drives one user turn to a terminal state. It
-// yields a typed `AgentEvent` stream for the CLI/UI to render live, and returns a
-// `Terminal` describing how it stopped. Loop state lives in the caller-owned
-// `messages` array (mutated in place) so a REPL can keep the conversation across
-// calls.
+// The agent loop. A single `while (true)` async generator — no recursion — that
+// drives one user turn to a terminal state. It yields a typed `AgentEvent` stream
+// for the CLI/UI to render live, and returns a `Terminal` describing how it stopped.
+// Loop state lives in the caller-owned `messages` array (mutated in place) so a REPL
+// can keep the conversation across calls.
 //
-// Invariants honored (skeleton §7): every model call goes through normalization;
-// every tool_use ends with a matching tool_result (even on abort/error); one
-// AbortSignal threads into every tool's call().
+// Invariants honored: every model call goes through normalization; every tool_use
+// ends with a matching tool_result (even on abort/error); one AbortSignal threads
+// into every tool's call().
 
 import type {
   CompletionResponse,

@@ -1,7 +1,7 @@
-// The single SDK boundary (agent-loop-skeleton §4/§7): this is the ONLY file
-// that imports a vendor SDK. It converts internal shapes → Anthropic request
-// params before sending, and accumulates the API stream → internal shapes while
-// receiving. Everything else in the system speaks the provider-neutral types.
+// The single Anthropic SDK boundary: this file converts internal shapes to
+// Anthropic request params before sending, and accumulates the API stream back
+// into internal shapes while receiving. Everything else in the system speaks the
+// provider-neutral types.
 
 import Anthropic from "@anthropic-ai/sdk";
 import type {
@@ -17,7 +17,7 @@ import type {
   ToolUse,
 } from "./types.js";
 
-/** Strong long-context default (ARCHITECTURE §3.4); override via opts.model. */
+/** Strong long-context default; override via opts.model. */
 const DEFAULT_MODEL = "claude-sonnet-4-6";
 const DEFAULT_MAX_TOKENS = 4096;
 

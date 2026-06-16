@@ -1,9 +1,9 @@
-// Phase 2.1 — the git versioning wrapper (ARCHITECTURE §3.1). `isomorphic-git` as
+// Git versioning wrapper: `isomorphic-git` as
 // an invisible library over the standalone `workspace/` vault: one commit per
 // operation, and a two-mode `undo` — reset-style for the newest operation (the
 // commit disappears), inverse-commit for any older one (history is never
 // rewritten under later operations). Surfaced to users only as Undo / History —
-// never as git commands. See docs/phase-2-implementation.md §2.1.
+// never as git commands.
 //
 // The vault is its own repo (gitdir = workspace/.git), so its history is fully
 // independent of the dev source repo, and a commit can stage the whole vault. The

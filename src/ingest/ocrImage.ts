@@ -1,10 +1,8 @@
-// Image ingest route (ARCHITECTURE §3.5): OCR a screenshot/image to markdown via a
-// vision-capable model. This is the ONE extraction step that runs in TS rather than the
-// Python seam — doing it here reuses the provider abstraction, the registry, and the API
-// keys (model/*), instead of re-implementing provider selection in Python and breaking
-// the single-SDK-seam discipline. Stateless: path in, markdown out; the caller (ingest's
-// captureSource) validates the model has vision BEFORE calling this, and owns where the
-// original image is stored.
+// Image ingest route: OCR a screenshot/image to markdown via a vision-capable model.
+// This extraction step runs in TS rather than the Python seam so it can reuse the
+// provider abstraction, registry, and API keys (model/*). Stateless: path in, markdown
+// out; the caller validates the model has vision BEFORE calling this, and owns where
+// the original image is stored.
 
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";

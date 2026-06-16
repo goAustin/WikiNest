@@ -13,7 +13,7 @@ import { skillRunTool } from "./skillRun.js";
 import { toToolDef, type Tool } from "./types.js";
 import { writeTool } from "./write.js";
 
-/** The fixed v0 tool set (agent-loop-skeleton §2). */
+/** The fixed tool set available to the agent loop. */
 export const ALL_TOOLS: readonly Tool[] = [
   readTool,
   listTool,

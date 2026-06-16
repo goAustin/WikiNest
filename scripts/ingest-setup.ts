@@ -1,4 +1,4 @@
-// `pnpm ingest:setup` — provision the Python side of the ingest seam (ARCHITECTURE §3.5).
+// `pnpm ingest:setup` — provision the Python side of the ingest seam.
 // Idempotent: creates the project `.venv` if absent, then installs the pinned markitdown
 // deps (src/ingest/requirements.txt) into it. The TS converter (src/ingest/convert.ts)
 // spawns `.venv/bin/python`; this script populates exactly that interpreter, so install

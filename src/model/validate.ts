@@ -35,8 +35,8 @@ export function assertModelCan(model: string | undefined, capability: Capability
     if (spec?.tools === false) {
       throw new Error(
         `Model "${effective}" does not support tool use — choose a tool-capable model ` +
-          `for ingest/file-answer (the cloud default, or a local model registered ` +
-          `tools:true — see docs/ollama-local-models.md).`,
+        `for ingest/file-answer (the cloud default, or a local model registered ` +
+          `with tools:true).`,
       );
     }
     return;

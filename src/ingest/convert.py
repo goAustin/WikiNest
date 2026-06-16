@@ -1,5 +1,5 @@
-"""Markitdown ingest seam (ARCHITECTURE §3.5): one source — local path or URL — in,
-markdown out. Coarse and stateless: knows nothing about the wiki, the agent, or git.
+"""Markitdown ingest seam: one source — local path or URL — in, markdown out.
+Coarse and stateless: knows nothing about the wiki, the agent, or git.
 
 Invoked as a subprocess by ``src/ingest/convert.ts``. Markdown is written to stdout;
 diagnostics go to stderr. A non-zero exit means "no usable markdown" (missing dep,

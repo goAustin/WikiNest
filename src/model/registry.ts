@@ -1,6 +1,6 @@
-// Provider + model registry (ARCHITECTURE §3.4, Phase 3.3). The ONE source of
-// truth for "which providers/models exist, how to reach each, and which env var
-// holds its key". The UI's model picker is rendered from this (served by
+// Provider + model registry. The ONE source of truth for "which providers/models
+// exist, how to reach each, and which env var holds its key". The UI's model
+// picker is rendered from this (served by
 // GET /api/providers), so there is no second list to drift out of sync.
 //
 // Key insight that keeps this small: DeepSeek, MiniMax, GLM (Zhipu), OpenAI and
@@ -107,7 +107,7 @@ export const MODELS: ModelSpec[] = [
   // exactly (`ollama list`). tools:false routes the agentic ops (ingest/file-answer)
   // away from it — local tool-calling was too slow/weak for real use, so those default
   // to the cloud model. To run ingest locally too, register a tool-capable local model
-  // with tools:true + numCtx — see docs/ollama-local-models.md.
+  // with tools:true + numCtx.
   { id: "gemma4:latest", name: "Gemma 4 (local chat)", provider: "ollama", ctx: "8K context", local: true, tools: false },
 ];
 

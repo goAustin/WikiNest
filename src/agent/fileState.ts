@@ -1,4 +1,4 @@
-// Read-before-write cache (agent-loop-skeleton §2). Tracks which files the agent
+// Read-before-write cache. Tracks which files the agent
 // has read this session so that `task.write` / `task.edit` can refuse to mutate a
 // file the model has not actually looked at — preventing blind clobbering.
 //

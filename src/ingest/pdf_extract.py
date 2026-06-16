@@ -1,4 +1,4 @@
-"""PDF ingest route (ARCHITECTURE §3.5): one PDF in, markdown out + embedded images
+"""PDF ingest route: one PDF in, markdown out + embedded images
 extracted losslessly to disk. Coarse and stateless — knows nothing about the wiki,
 the agent, or git. Invoked as a subprocess by ``src/ingest/convert.ts``.
 
@@ -6,7 +6,7 @@ Why a dedicated script (not markitdown): markitdown drops images. Here we use Py
 to (1) extract every embedded raster image at its ORIGINAL bytes (lossless — no
 re-encode) and (2) interleave the images with the text in reading order, emitting
 markdown image links so the agent reads the text first and views referenced images on
-demand (llm-wiki.md). Images are the captured source, so they live under raw/assets/.
+demand. Images are the captured source, so they live under raw/assets/.
 
     python pdf_extract.py <pdf-path> <assets-dir-abs> <link-prefix>
 

@@ -1,7 +1,7 @@
-// Ingest seam (ARCHITECTURE §3.5): convert one source — local file or http(s) URL — to
-// markdown by shelling out to markitdown (`convert.py`) in the project venv. Coarse and
-// stateless: path/URL in, markdown string out. The TS core owns all wiki/git/commit logic;
-// this module only runs the converter and surfaces failures as thrown errors so a bad
+// Ingest seam: convert one source — local file or http(s) URL — to markdown by shelling
+// out to markitdown (`convert.py`) in the project venv. Coarse and stateless:
+// path/URL in, markdown string out. The TS core owns all wiki/git/commit logic; this
+// module only runs the converter and surfaces failures as thrown errors so a bad
 // conversion rolls the ingest back instead of committing an empty/garbage source.
 
 import { spawn } from "node:child_process";

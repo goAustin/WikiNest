@@ -87,8 +87,8 @@ one-click geocode operation (its own undoable commit).
 The orientation map. Lists the pages that exist, **grouped by the topic's types**
 (the labels from the vault's `schema.json`), each with a one-line gloss. It must
 stay scannable in a single read so the agent can orient and then drill into the
-right page. When it grows too large to read in one pass, shard it (deferred — see
-ARCHITECTURE §9).
+right page. When it grows too large to read in one pass, shard it into focused
+index pages.
 
 ## `log.md` format
 

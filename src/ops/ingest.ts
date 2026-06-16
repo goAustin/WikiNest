@@ -4,8 +4,8 @@
 // extraction per source type: `.md`/`.txt` read verbatim; PDFs via PyMuPDF (text +
 // LOSSLESS embedded images, interleaved); screenshots/images via a vision-model OCR
 // pass; everything else (Office/audio/CSV/HTML) + http(s) URLs via markitdown
-// (ARCHITECTURE §3.5, src/ingest/convert.ts). Extracted images land under raw/assets/
-// (llm-wiki.md attachment convention) and are linked inline.
+// (src/ingest/convert.ts). Extracted images land under raw/assets/ and are linked
+// inline from the captured markdown.
 
 import { copyFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join, resolve } from "node:path";

@@ -4,8 +4,7 @@
 // vault at `workspace/topics/<id>/` (its own wiki/, raw/, .git and .kb index), so
 // different kinds of knowledge stay fully isolated. The skeleton vault (empty index.md
 // + log.md + the knowledge schema.json — no demo pages) is tracked in the dev repo
-// under `seed/`; `ensureWorkspace` copies it into a fresh vault on first use. See
-// docs/phase-2-implementation.md §2.0.
+// under `seed/`; `ensureWorkspace` copies it into a fresh vault on first use.
 
 import { cp, mkdir, readdir, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";

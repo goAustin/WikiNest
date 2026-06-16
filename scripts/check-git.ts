@@ -1,5 +1,4 @@
-// Deterministic proof of the Phase 2.1 git wrapper — NO model involved. This is the
-// gate the rest of Phase 2 depends on (docs/phase-2-implementation.md §2.1 Validate):
+// Deterministic proof of the git wrapper — NO model involved:
 // a simulated multi-file write produces exactly one commit; `undo` restores the prior
 // state; the empty-diff guard holds; and undo at the baseline is a no-op.
 //

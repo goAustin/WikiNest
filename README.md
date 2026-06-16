@@ -1,0 +1,116 @@
+# LLM-Wiki
+
+LLM-Wiki is a local-first knowledge workspace for building, querying, and maintaining Markdown wiki vaults with LLM assistance. It provides a Node API server, a Vite/React UI, per-topic wiki storage, deterministic validation scripts, and optional model-backed workflows for chat, ingest, file answering, geocoding, and external research.
+
+## Features
+
+- Local wiki vaults stored under `workspace/topics/<topic>/`.
+- Markdown pages with schema-aware page types.
+- Per-vault Git history for undo and history inside the app.
+- BM25 indexing for local retrieval.
+- Optional model providers: Anthropic, OpenAI, DeepSeek, MiniMax, GLM, and Ollama.
+- React UI with a local API server.
+- Skill runner support for generated artifacts such as itinerary spreadsheets.
+
+## Requirements
+
+- Node.js 20 or newer.
+- pnpm 9.15.0 or compatible.
+- Python 3, only for ingest and skill workflows that use Python helpers.
+
+## Setup
+
+Install root dependencies:
+
+```bash
+pnpm install
+```
+
+Install UI dependencies:
+
+```bash
+cd ui
+pnpm install
+```
+
+Create a local environment file:
+
+```bash
+cp .env.example .env
+```
+
+Fill in only the provider keys you plan to use. Deterministic checks do not require model API keys.
+
+## Run Locally
+
+Start the API server from the repo root:
+
+```bash
+pnpm serve
+```
+
+In a second terminal, start the UI:
+
+```bash
+cd ui
+pnpm dev
+```
+
+The API listens on `http://localhost:8787` by default. The UI dev server proxies `/api` to that port. To change the API port, set `API_PORT`; to point the UI at a different API server, set `VITE_API_URL`.
+
+## Useful Commands
+
+```bash
+pnpm typecheck
+pnpm check:api
+pnpm check:schema
+pnpm check:skills
+pnpm check:gaps
+pnpm kb:index
+```
+
+UI checks:
+
+```bash
+cd ui
+pnpm typecheck
+pnpm build
+```
+
+Model-backed commands, such as `pnpm ask`, `pnpm ingest`, and the live E2E scripts, require the relevant API keys in `.env`.
+
+## Local Data
+
+Runtime data lives in `workspace/`, which is ignored by Git. Each topic vault has its own Git repository for app-level undo/history. Source seed files live in `seed/` and are copied into new vaults on first use.
+
+Generated indexes live in `.kb/` and can be rebuilt with:
+
+```bash
+pnpm kb:index
+```
+
+## Environment Variables
+
+See [.env.example](.env.example) for supported provider keys.
+
+Common local settings:
+
+```bash
+API_PORT=8787
+VITE_API_URL=http://localhost:8787
+WIKI_WORKSPACE=/path/to/workspace
+```
+
+Optional geocoding support requires `OPENCAGE_API_KEY`.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development workflow and pull request expectations.
+
+## Security
+
+Do not commit `.env`, runtime vault data, generated indexes, or private planning notes. See [SECURITY.md](SECURITY.md) for reporting guidance.
+
+## License
+
+Licensed under the ISC License. See [LICENSE](LICENSE).

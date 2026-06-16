@@ -1,8 +1,8 @@
 // task.edit — exact string replacement in an existing file. MUTATING and gated
 // on ctx.writesAllowed. The `find` string must match EXACTLY (including
 // indentation) and must be UNIQUE in the file — a non-unique or absent match is
-// an error, which forces the model to gather enough surrounding context first
-// (agent-loop-skeleton §2). Requires the file to have been read this session.
+// an error, which forces the model to gather enough surrounding context first.
+// Requires the file to have been read this session.
 
 import { readFile, writeFile } from "node:fs/promises";
 import { isImmutableSource, isReadOnlySidecar, resolveInRoot } from "./paths.js";

@@ -1,7 +1,8 @@
 {
   "name": "llm-wiki",
   "version": "1.0.0",
-  "description": "",
+  "private": true,
+  "description": "Local-first Markdown wiki workspace with LLM-assisted querying, ingest, and organization.",
   "scripts": {
     "check:model": "tsx scripts/check-model.ts",
     "check:ollama": "tsx scripts/check-ollama.ts",
@@ -23,9 +24,19 @@
     "e2e:gap-research": "tsx scripts/e2e-gap-research.ts",
     "typecheck": "tsc --noEmit"
   },
-  "keywords": [],
-  "author": "",
+  "keywords": [
+    "llm",
+    "wiki",
+    "markdown",
+    "knowledge-base",
+    "local-first"
+  ],
+  "author": "LLM-Wiki contributors",
   "license": "ISC",
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=20"
+  },
   "type": "module",
   "devDependencies": {
     "@anthropic-ai/sdk": "^0.100.1",

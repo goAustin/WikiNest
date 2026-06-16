@@ -1,6 +1,6 @@
-// The uniform tool interface (agent-loop-skeleton §3). The loop only ever sees
-// this interface plus the registry — there is no per-tool special-casing in the
-// execution boundary (validate → check permissions → call).
+// The uniform tool interface. The loop only ever sees this interface plus the
+// registry, so there is no per-tool special-casing in the execution boundary
+// (validate → check permissions → call).
 
 import type { ToolDef } from "../../model/types.js";
 import type { ArtifactRef, SkillInfo } from "../../skills/registry.js";

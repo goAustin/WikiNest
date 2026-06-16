@@ -1,5 +1,4 @@
-// Headless terminal driver for the Phase 1 agent (agent-loop-skeleton §10:
-// "drive it from the terminal first"). Two modes:
+// Headless terminal driver for the agent. Two modes:
 //   pnpm agent "your question"   → one-shot: run once and exit
 //   pnpm agent                   → REPL: multi-turn, loop state kept across turns
 //

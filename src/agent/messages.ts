@@ -1,4 +1,4 @@
-// Internal message representation for the agent loop (agent-loop-skeleton §4).
+// Internal message representation for the agent loop.
 //
 // The model adapter (src/model) speaks the provider-neutral `Message` /
 // `ContentBlock` shapes, but those carry no loop bookkeeping. A `LoopMessage`

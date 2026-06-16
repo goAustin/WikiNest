@@ -1,7 +1,6 @@
-// Phase 3.1 — the Core↔UI API contract (ARCHITECTURE §4). These are the wire
-// shapes every operation returns; they are the one legitimate new boundary, not a
-// framework. The core stores markdown; the UI renders it — so page payloads carry
-// raw `markdown`, and the client owns presentation (the design's Block model).
+// Core↔UI API contract. These are the wire shapes every operation returns. The
+// core stores markdown; the UI renders it, so page payloads carry raw `markdown`
+// and the client owns presentation.
 
 /**
  * A page's kind: one of the engine kinds ("index" | "log" | "source" | "answer" |
