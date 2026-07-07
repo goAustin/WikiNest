@@ -41,7 +41,7 @@
   "type": "module",
   "devDependencies": {
     "@anthropic-ai/sdk": "^0.100.1",
-    "@types/node": "^25.9.1",
+    "@types/node": "^26.1.0",
     "dotenv": "^17.4.2",
     "isomorphic-git": "^1.38.3",
     "tsx": "^4.22.4",
